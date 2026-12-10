@@ -1,6 +1,5 @@
 package uz.devprof.vibeforgepro.ui
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -90,24 +88,206 @@ import uz.devprof.vibeforgepro.model.TrackStatus
 import uz.devprof.vibeforgepro.viewmodel.StudioViewModel
 
 @Composable
+fun AllDspEffectCardsList(viewModel: StudioViewModel) {
+    val config by viewModel.effectConfig.collectAsState()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EffectControlCard(
+            title = "AI Grafik Tahlili + Auto-Stereo (2/8 Kanal)",
+            subtitle = "Qo'shiq spektrini tahlil qilish + Mono/8-ch ni toza Stereo ga o'tkazish",
+            icon = Icons.Rounded.AutoGraph,
+            checked = config.autoMasteringEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(autoMasteringEnabled = v) } },
+            accentColor = NeonGreen
+        )
+
+        EffectControlCard(
+            title = "Vokal Fokus (Toza & Yutilishsiz)",
+            subtitle = "Xonanda ovozini oldinga chiqarish + Class-A Lampa iliqligi",
+            icon = Icons.Rounded.Mic,
+            checked = config.vocalInstEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(vocalInstEnabled = v) } },
+            sliderValue = config.vocalFocusAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(vocalFocusAmount = v) } },
+            accentColor = NeonCyan
+        )
+
+        EffectControlCard(
+            title = "Vokal De-Esser ('S/Sh' Chiyillashini Yumshatish)",
+            subtitle = "Pichirlash va keskin 'S/Sh' tovushlarini mayinlashtirish",
+            icon = Icons.Rounded.RecordVoiceOver,
+            checked = config.vocalInstEnabled && config.deEsserAmount > 0.05f,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(deEsserAmount = if (v) 0.65f else 0f) } },
+            sliderValue = config.deEsserAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(deEsserAmount = v) } },
+            accentColor = NeonAmber
+        )
+
+        EffectControlCard(
+            title = "Mid Aniqligi (1.2 kHz Vokal & Cholg'u Tanasi)",
+            subtitle = "O'rta chastotalar tiniqligini alohida boshqarish",
+            icon = Icons.Rounded.SettingsInputComponent,
+            checked = config.vocalInstEnabled && config.midPresenceAmount > 0.05f,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(midPresenceAmount = if (v) 0.60f else 0f) } },
+            sliderValue = config.midPresenceAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(midPresenceAmount = v) } },
+            accentColor = NeonCyan
+        )
+
+        EffectControlCard(
+            title = "Cholg'ular Aniqligi (Doira, Rubob, Gitara)",
+            subtitle = "Har bir cholg'u tor chertilishi va zarbasini ajratish",
+            icon = Icons.Rounded.Piano,
+            checked = config.vocalInstEnabled && config.instClarityAmount > 0.05f,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(instClarityAmount = if (v) 0.72f else 0f) } },
+            sliderValue = config.instClarityAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(instClarityAmount = v) } },
+            accentColor = NeonGreen
+        )
+
+        EffectControlCard(
+            title = "Stereo Kenglik (True Stereo Width)",
+            subtitle = "Chap va o'ng kanal kengligini alohida boshqarish",
+            icon = Icons.Rounded.SpatialAudio,
+            checked = config.vocalInstEnabled && config.stereoWidthAmount > 0.05f,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(stereoWidthAmount = if (v) 0.68f else 0.35f) } },
+            sliderValue = config.stereoWidthAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(stereoWidthAmount = v) } },
+            accentColor = NeonPurple
+        )
+
+        EffectControlCard(
+            title = "Zarba va Analog Lampa Iliqligi",
+            subtitle = "1-versiya oltin tranzient zarba + studiya tape iliqligi",
+            icon = Icons.Rounded.Bolt,
+            checked = config.transientAnalogEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(transientAnalogEnabled = v) } },
+            sliderValue = config.transientAnalogAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(transientAnalogAmount = v) } },
+            accentColor = NeonAmber
+        )
+
+        EffectControlCard(
+            title = "Smart Sub-Bass X (Sabvufer)",
+            subtitle = "34Hz himoya + MaxxBass chuqur g'irillashsiz bass",
+            icon = Icons.Rounded.Speaker,
+            checked = config.superBassXEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(superBassXEnabled = v) } },
+            sliderValue = config.superBassXAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(superBassXAmount = v) } },
+            accentColor = NeonPurple
+        )
+
+        EffectControlCard(
+            title = "Sub-Bass Boost (55 Hz Chuqur Bass)",
+            subtitle = "Chuqur pastki chastota kuchi",
+            icon = Icons.Rounded.Equalizer,
+            checked = config.bassEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(bassEnabled = v) } },
+            sliderValue = config.bassAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(bassAmount = v) } },
+            accentColor = NeonCyan
+        )
+
+        EffectControlCard(
+            title = "Punch Bass (95 Hz Ko'krakka Uruvchi Zarba)",
+            subtitle = "Baraban va bass zarbasini alohida kuchaytirish",
+            icon = Icons.Rounded.GraphicEq,
+            checked = config.bassEnabled && config.punchBassAmount > 0.05f,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(punchBassAmount = if (v) 0.55f else 0f) } },
+            sliderValue = config.punchBassAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(punchBassAmount = v) } },
+            accentColor = NeonGreen
+        )
+        EffectControlCard(
+            title = "Carizer (Carrozzeria DSP)",
+            subtitle = "Mashina saloni uchun tiniq Mid + keng Stereo",
+            icon = Icons.Rounded.DirectionsCar,
+            checked = config.carizerEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(carizerEnabled = v) } },
+            sliderValue = config.carizerAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(carizerAmount = v) } },
+            accentColor = NeonPurple
+        )
+        EffectControlCard(
+            title = "3D Jonli Sahna (Live Stage)",
+            subtitle = "Keng Haas + Mid/Side sahna chuqurligi",
+            icon = Icons.Rounded.SpatialAudio,
+            checked = config.stage3dEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(stage3dEnabled = v) } },
+            sliderValue = config.stage3dAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(stage3dAmount = v) } },
+            accentColor = NeonGreen
+        )
+        EffectControlCard(
+            title = "Konsert Zali (Concert Hall)",
+            subtitle = "Katta zal jonli akustik aks-sadosi",
+            icon = Icons.Rounded.Stadium,
+            checked = config.concertEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(concertEnabled = v) } },
+            sliderValue = config.concertAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(concertAmount = v) } },
+            accentColor = NeonAmber
+        )
+        EffectControlCard(
+            title = "Studiya Exo (Ping-Pong Aks-sado)",
+            subtitle = "Vokalga xalaqit bermaydigan mayin stereo aks-sado",
+            icon = Icons.Rounded.Repeat,
+            checked = config.echoEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(echoEnabled = v) } },
+            sliderValue = config.echoAmount,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(echoAmount = v) } },
+            accentColor = NeonGreen
+        )
+        EffectControlCard(
+            title = "8D Audio — Aylanish Chuqurligi (360° Radius)",
+            subtitle = "Bosh atrofida havoda uzilmay suzish aniqligi",
+            icon = Icons.Rounded.SurroundSound,
+            checked = config.audio8dEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(audio8dEnabled = v) } },
+            sliderValue = config.audio8dDepth,
+            onSliderChange = { v -> viewModel.updateEffects { it.copy(audio8dDepth = v) } },
+            accentColor = NeonCyan
+        )
+        if (config.audio8dEnabled) {
+            EffectControlCard(
+                title = "8D Audio — Aylanish Tezligi",
+                subtitle = "Sekin suzishdan tez aylanishgacha",
+                icon = Icons.Rounded.Speed,
+                checked = true,
+                onCheckedChange = { },
+                sliderValue = config.audio8dSpeed,
+                onSliderChange = { v -> viewModel.updateEffects { it.copy(audio8dSpeed = v) } },
+                accentColor = NeonPurple
+            )
+        }
+        EffectControlCard(
+            title = "True-Peak Limiter + LUFS Balans",
+            subtitle = "Xirillashsiz va bo'g'ilishsiz studiya balandligi",
+            icon = Icons.Rounded.Headphones,
+            checked = config.lufsNormEnabled,
+            onCheckedChange = { v -> viewModel.updateEffects { it.copy(lufsNormEnabled = v) } },
+            accentColor = NeonGreen
+        )
+    }
+}
+@Composable
 fun MainStudioScreen(viewModel: StudioViewModel) {
     val tracks by viewModel.tracks.collectAsState()
     val config by viewModel.effectConfig.collectAsState()
     val presets by viewModel.presets.collectAsState()
     val telemetry by viewModel.telemetry.collectAsState()
+    val outputDevice by viewModel.outputDevice.collectAsState()
     val previewId by viewModel.previewTrackId.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     val isConverting by viewModel.isConverting.collectAsState()
     val fallbackTree by viewModel.fallbackTreeUri.collectAsState()
-
     val isExternalAppsOn by viewModel.isExternalAppsEnabled.collectAsState()
     val externalAppsStatus by viewModel.externalAppsStatus.collectAsState()
     val installedApps by viewModel.installedAudioApps.collectAsState()
-
     var activeMainTab by remember { mutableIntStateOf(0) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showAppsDialog by remember { mutableStateOf(false) }
-
     if (showSaveDialog) {
         SavePresetDialog(
             onDismiss = { showSaveDialog = false },
@@ -117,7 +297,6 @@ fun MainStudioScreen(viewModel: StudioViewModel) {
             }
         )
     }
-
     if (showAppsDialog) {
         SelectAppsDialog(
             apps = installedApps,
@@ -125,36 +304,23 @@ fun MainStudioScreen(viewModel: StudioViewModel) {
             onDismiss = { showAppsDialog = false }
         )
     }
-
-    val multiFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
+    val multiFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.addMultipleFiles(uris)
     }
-
-    val folderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri: Uri? ->
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
         treeUri?.let { viewModel.addDirectoryTree(it) }
     }
-
-    val outputFolderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri: Uri? ->
+    val outputFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
         treeUri?.let {
             viewModel.setFallbackOutputFolder(it)
             viewModel.startBatchConversion()
         }
     }
-
     Scaffold(
         containerColor = StudioBgDark,
         topBar = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -163,115 +329,54 @@ fun MainStudioScreen(viewModel: StudioViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
+                        Text("VibeForge Pro", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                         Text(
-                            text = "VibeForge Pro",
-                            color = TextPrimary,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (activeMainTab == 0) "64-Bit Studio Precision Engine" else "Pulsar+ Real-Time DSP Player",
-                            color = NeonCyan,
-                            fontSize = 11.sp
+                            text = if (activeMainTab == 0) "64-Bit Golden Acoustic Studio" else "Pulsar+ Real-Time DSP Player",
+                            color = NeonCyan, fontSize = 11.sp
                         )
                     }
-
-                    // Yagona sinxron STUDIO AI / ASL OVOZ tugmasi
                     FilterChip(
                         selected = !config.bypassOriginal,
                         onClick = { viewModel.updateEffects { it.copy(bypassOriginal = !it.bypassOriginal) } },
-                        label = {
-                            Text(
-                                text = if (config.bypassOriginal) "ASL OVOZ" else "STUDIO AI",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
+                        label = { Text(if (config.bypassOriginal) "ASL OVOZ" else "STUDIO AI", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                            selectedLabelColor = NeonCyan,
-                            labelColor = TextSecondary
+                            selectedLabelColor = NeonCyan, labelColor = TextSecondary
                         )
                     )
                 }
-
-                // Belgilangan tashqi ilovalar uchun ulanish paneli
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .clickable { viewModel.toggleExternalAppsMode(!isExternalAppsOn) },
                     shape = RoundedCornerShape(14.dp),
                     color = if (isExternalAppsOn) NeonCyan.copy(alpha = 0.16f) else StudioCardDark,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isExternalAppsOn) NeonCyan else StudioCardBorder
-                    )
+                    border = BorderStroke(1.dp, if (isExternalAppsOn) NeonCyan else StudioCardBorder)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth()
                             .background(
-                                if (isExternalAppsOn) {
-                                    Brush.horizontalGradient(
-                                        listOf(NeonCyan.copy(alpha = 0.18f), NeonPurple.copy(alpha = 0.18f))
-                                    )
-                                } else {
-                                    Brush.horizontalGradient(listOf(StudioCardDark, StudioCardDark))
-                                }
+                                if (isExternalAppsOn) Brush.horizontalGradient(listOf(NeonCyan.copy(alpha = 0.18f), NeonPurple.copy(alpha = 0.18f)))
+                                else Brush.horizontalGradient(listOf(StudioCardDark, StudioCardDark))
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Public,
-                                contentDescription = null,
-                                tint = if (isExternalAppsOn) NeonCyan else TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Public, null, tint = if (isExternalAppsOn) NeonCyan else TextSecondary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column {
-                                Text(
-                                    text = "Tashqi Ilovalarga Ulash",
-                                    color = if (isExternalAppsOn) TextPrimary else TextSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = externalAppsStatus,
-                                    color = if (isExternalAppsOn) NeonGreen else TextSecondary,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Text("Tashqi Ilovalarga Ulash", color = if (isExternalAppsOn) TextPrimary else TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(externalAppsStatus, color = if (isExternalAppsOn) NeonGreen else TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        IconButton(
-                            onClick = {
-                                viewModel.refreshInstalledAudioApps()
-                                showAppsDialog = true
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Apps,
-                                contentDescription = "Ilovalarni belgilash",
-                                tint = NeonAmber
-                            )
+                        IconButton(onClick = { viewModel.refreshInstalledAudioApps(); showAppsDialog = true }) {
+                            Icon(Icons.Rounded.Apps, "Ilovalarni belgilash", tint = NeonAmber)
                         }
                         Switch(
                             checked = isExternalAppsOn,
                             onCheckedChange = { viewModel.toggleExternalAppsMode(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
-                                checkedTrackColor = NeonCyan,
-                                uncheckedThumbColor = TextSecondary,
-                                uncheckedTrackColor = StudioCardBorder
-                            )
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NeonCyan, uncheckedThumbColor = TextSecondary, uncheckedTrackColor = StudioCardBorder)
                         )
                     }
                 }
@@ -280,173 +385,83 @@ fun MainStudioScreen(viewModel: StudioViewModel) {
         bottomBar = {
             Column {
                 if (activeMainTab == 0) {
-                    Surface(
-                        color = StudioCardDark,
-                        border = BorderStroke(1.dp, StudioCardBorder)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
-                        ) {
+                    Surface(color = StudioCardDark, border = BorderStroke(1.dp, StudioCardBorder)) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                             Button(
                                 onClick = {
-                                    val needsOutputFolder = tracks.any { it.parentTreeUri == null } && fallbackTree == null
-                                    if (needsOutputFolder) {
-                                        outputFolderPicker.launch(null)
-                                    } else {
-                                        viewModel.startBatchConversion()
-                                    }
+                                    val needsOut = tracks.any { it.parentTreeUri == null } && fallbackTree == null
+                                    if (needsOut) outputFolderPicker.launch(null) else viewModel.startBatchConversion()
                                 },
                                 enabled = tracks.isNotEmpty() && !isConverting,
                                 shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = NeonCyan,
-                                    contentColor = Color.Black
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color.Black),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
                                 if (isConverting) {
-                                    CircularProgressIndicator(
-                                        color = Color.Black,
-                                        strokeWidth = 2.5.dp,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text("64-BIT KONVERTATSIYA...", fontWeight = FontWeight.Bold)
                                 } else {
-                                    Icon(Icons.Rounded.Bolt, contentDescription = null)
+                                    Icon(Icons.Rounded.Bolt, null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "SIFATLI MP3 (${config.bitrateKbps}K) QILISH (${tracks.size})",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                    Text("SIFATLI MP3 (${config.bitrateKbps}K) QILISH (${tracks.size})", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
                     }
                 }
-                NavigationBar(
-                    containerColor = StudioCardDark,
-                    contentColor = TextPrimary
-                ) {
+                NavigationBar(containerColor = StudioCardDark, contentColor = TextPrimary) {
                     NavigationBarItem(
                         selected = activeMainTab == 0,
                         onClick = { activeMainTab = 0 },
-                        icon = { Icon(Icons.Rounded.Tune, contentDescription = "Studio") },
+                        icon = { Icon(Icons.Rounded.Tune, "Studio") },
                         label = { Text("Studio Konverter", fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = NeonCyan,
-                            selectedTextColor = NeonCyan,
-                            indicatorColor = NeonCyan.copy(alpha = 0.16f),
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        )
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = NeonCyan, selectedTextColor = NeonCyan, indicatorColor = NeonCyan.copy(alpha = 0.16f), unselectedIconColor = TextSecondary, unselectedTextColor = TextSecondary)
                     )
                     NavigationBarItem(
                         selected = activeMainTab == 1,
                         onClick = { activeMainTab = 1 },
-                        icon = { Icon(Icons.Rounded.Headphones, contentDescription = "Pleyer") },
+                        icon = { Icon(Icons.Rounded.Headphones, "Pleyer") },
                         label = { Text("Jonli Pleyer (Pulsar+)", fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = NeonPurple,
-                            selectedTextColor = NeonPurple,
-                            indicatorColor = NeonPurple.copy(alpha = 0.16f),
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        )
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = NeonPurple, selectedTextColor = NeonPurple, indicatorColor = NeonPurple.copy(alpha = 0.16f), unselectedIconColor = TextSecondary, unselectedTextColor = TextSecondary)
                     )
                 }
             }
         }
     ) { innerPadding ->
         if (activeMainTab == 1) {
-            PulsarPlayerScreen(
-                viewModel = viewModel,
-                modifier = Modifier.padding(innerPadding)
-            )
+            PulsarPlayerScreen(viewModel = viewModel, modifier = Modifier.padding(innerPadding))
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    HardwareStatusBanner(telemetry)
-                }
-// Bitrate Tanlash Paneli
+                item { HardwareStatusBanner(telemetry, outputDevice.label) }
                 item {
                     val bitrates = listOf(128, 192, 256, 320)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "MP3 BITRATE:",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("MP3 BITRATE:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         bitrates.forEach { br ->
                             val selected = config.bitrateKbps == br
                             FilterChip(
                                 selected = selected,
                                 onClick = { viewModel.updateEffects { it.copy(bitrateKbps = br) } },
-                                label = {
-                                    Text(
-                                        text = "${br}k",
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonCyan.copy(alpha = 0.25f),
-                                    selectedLabelColor = NeonCyan,
-                                    containerColor = StudioCardDark,
-                                    labelColor = TextSecondary
-                                ),
+                                label = { Text("${br}k", fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NeonCyan.copy(alpha = 0.25f), selectedLabelColor = NeonCyan, containerColor = StudioCardDark, labelColor = TextSecondary),
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
-// Tayyor Rejimlar + Nom berib saqlash paneli
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "TAYYOR REJIMLAR (${presets.size} TA)",
-                                color = TextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            TextButton(
-                                onClick = { showSaveDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.BookmarkAdd,
-                                    contentDescription = null,
-                                    tint = NeonGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("TAYYOR REJIMLAR (${presets.size} TA)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { showSaveDialog = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                                Icon(Icons.Rounded.BookmarkAdd, null, tint = NeonGreen, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "NOM BERIB SAQLASH",
-                                    color = NeonGreen,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("NOM BERIB SAQLASH", color = NeonGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -456,311 +471,48 @@ fun MainStudioScreen(viewModel: StudioViewModel) {
                                     onClick = { viewModel.applyPreset(preset) },
                                     label = { Text(preset.title, fontSize = 12.sp) },
                                     trailingIcon = if (preset.isUserCustom) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "O'chirish",
-                                                modifier = Modifier
-                                                    .size(15.dp)
-                                                    .clickable { viewModel.deleteUserPreset(preset.id) }
-                                            )
-                                        }
+                                        { Icon(Icons.Rounded.Close, "O'chirish", modifier = Modifier.size(15.dp).clickable { viewModel.deleteUserPreset(preset.id) }) }
                                     } else null,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = NeonPurple.copy(alpha = 0.35f),
-                                        selectedLabelColor = NeonCyan,
-                                        containerColor = StudioCardDark,
-                                        labelColor = TextPrimary
-                                    )
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = NeonPurple.copy(alpha = 0.35f), selectedLabelColor = NeonCyan, containerColor = StudioCardDark, labelColor = TextPrimary)
                                 )
                             }
                         }
                     }
                 }
-// Fayl va Papka tanlash tugmalari
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { multiFilePicker.launch(arrayOf("audio/*")) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, NeonCyan),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = NeonCyan)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { multiFilePicker.launch(arrayOf("audio/*")) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, NeonCyan), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Icon(Icons.Rounded.LibraryMusic, null, tint = NeonCyan)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Qo'shiqlar (+)", color = TextPrimary, fontSize = 13.sp)
                         }
-                        OutlinedButton(
-                            onClick = { folderPicker.launch(null) },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, NeonPurple),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = NeonPurple)
+                        OutlinedButton(onClick = { folderPicker.launch(null) }, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, NeonPurple), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Icon(Icons.Rounded.CreateNewFolder, null, tint = NeonPurple)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Papka (_sifat)", color = TextPrimary, fontSize = 13.sp)
                         }
                     }
                 }
-// 16 ta Mikro-Aniqlikdagi Parametrlar Paneli
                 item {
-                    Text(
-                        text = "VOKAL, MID, STEREO, BASS VA 8D SOZLAMALARI",
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
+                    GraphicEq10Card(
+                        enabled = config.graphicEqEnabled,
+                        bandsDb = config.eqBandsDb,
+                        onToggleEnabled = { v -> viewModel.updateEffects { it.copy(graphicEqEnabled = v) } },
+                        onBandChange = { idx, db -> viewModel.updateEqBand(idx, db) },
+                        onReset = { viewModel.resetEqBands() }
                     )
                 }
+                item { AllDspEffectCardsList(viewModel = viewModel) }
                 item {
-                    EffectControlCard(
-                        title = "AI Grafik Tahlili + Auto-Stereo (2/8 Kanal)",
-                        subtitle = "Qo'shiq spektrini tahlil qilish + Mono/8-ch ni toza Stereo ga o'tkazish",
-                        icon = Icons.Rounded.AutoGraph,
-                        checked = config.autoMasteringEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(autoMasteringEnabled = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Vokal Fokus (Toza & Yutilishsiz)",
-                        subtitle = "Xonanda ovozini oldinga chiqarish + Class-A Lampa iliqligi",
-                        icon = Icons.Rounded.Mic,
-                        checked = config.vocalInstEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(vocalInstEnabled = v) } },
-                        sliderValue = config.vocalFocusAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(vocalFocusAmount = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Vokal De-Esser ('S/Sh' Chiyillashini Yumshatish)",
-                        subtitle = "Pichirlash va keskin 'S/Sh' tovushlarini mayinlashtirish",
-                        icon = Icons.Rounded.RecordVoiceOver,
-                        checked = config.vocalInstEnabled && config.deEsserAmount > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(deEsserAmount = if (v) 0.65f else 0f) } },
-                        sliderValue = config.deEsserAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(deEsserAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Mid Aniqligi (1.2 kHz Vokal & Cholg'u Tanasi)",
-                        subtitle = "O'rta chastotalar tiniqligini alohida boshqarish",
-                        icon = Icons.Rounded.SettingsInputComponent,
-                        checked = config.vocalInstEnabled && config.midPresenceAmount > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(midPresenceAmount = if (v) 0.60f else 0f) } },
-                        sliderValue = config.midPresenceAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(midPresenceAmount = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Cholg'ular Aniqligi (Doira, Rubob, Gitara)",
-                        subtitle = "Har bir cholg'u tor chertilishi va zarbasini ajratish",
-                        icon = Icons.Rounded.Piano,
-                        checked = config.vocalInstEnabled && config.instClarityAmount > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(instClarityAmount = if (v) 0.72f else 0f) } },
-                        sliderValue = config.instClarityAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(instClarityAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Stereo Kenglik (True Stereo Width)",
-                        subtitle = "Chap va o'ng kanal kengligini alohida boshqarish",
-                        icon = Icons.Rounded.SpatialAudio,
-                        checked = config.vocalInstEnabled && config.stereoWidthAmount > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(stereoWidthAmount = if (v) 0.68f else 0.35f) } },
-                        sliderValue = config.stereoWidthAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(stereoWidthAmount = v) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Hayotiy Akustika (Xona & Binaural Sahna)",
-                        subtitle = "6-nuqtali tabiiy aks-sadolar + kalonka bosimini yo'qotish",
-                        icon = Icons.Rounded.AutoAwesome,
-                        checked = config.liveRealismEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(liveRealismEnabled = v) } },
-                        sliderValue = config.liveRealismAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(liveRealismAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Carrozzeria Time-Alignment (Mashina Markazi)",
-                        subtitle = "Ovozni eshikdan old oyna markaziga olish (${"%.1f".format(config.carTimeAlignMs)} ms)",
-                        icon = Icons.Rounded.DirectionsCar,
-                        checked = config.carTimeAlignMs > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(carTimeAlignMs = if (v) 1.5f else 0f) } },
-                        sliderValue = (config.carTimeAlignMs / 4.5f).coerceIn(0f, 1f),
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(carTimeAlignMs = v * 4.5f) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Smart Sub-Bass X (Sabvufer)",
-                        subtitle = "34Hz himoya + MaxxBass chuqur g'irillashsiz bass",
-                        icon = Icons.Rounded.Speaker,
-                        checked = config.superBassXEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(superBassXEnabled = v) } },
-                        sliderValue = config.superBassXAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(superBassXAmount = v) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Sub-Bass Boost (55 Hz Chuqur Bass)",
-                        subtitle = "Chuqur pastki chastota kuchi",
-                        icon = Icons.Rounded.Equalizer,
-                        checked = config.bassEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(bassEnabled = v) } },
-                        sliderValue = config.bassAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(bassAmount = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Punch Bass (95 Hz Ko'krakka Uruvchi Zarba)",
-                        subtitle = "Baraban va bass zarbasini alohida kuchaytirish",
-                        icon = Icons.Rounded.GraphicEq,
-                        checked = config.bassEnabled && config.punchBassAmount > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(punchBassAmount = if (v) 0.55f else 0f) } },
-                        sliderValue = config.punchBassAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(punchBassAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Carizer (Carrozzeria DSP)",
-                        subtitle = "Mashina saloni uchun tiniq Mid + keng Stereo",
-                        icon = Icons.Rounded.DirectionsCar,
-                        checked = config.carizerEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(carizerEnabled = v) } },
-                        sliderValue = config.carizerAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(carizerAmount = v) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Konsert Zali (Concert Hall)",
-                        subtitle = "Katta zal jonli akustik aks-sadosi",
-                        icon = Icons.Rounded.Stadium,
-                        checked = config.concertEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(concertEnabled = v) } },
-                        sliderValue = config.concertAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(concertAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Studiya Exo (Ping-Pong Aks-sado)",
-                        subtitle = "Vokalga xalaqit bermaydigan mayin stereo aks-sado",
-                        icon = Icons.Rounded.Repeat,
-                        checked = config.echoEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(echoEnabled = v) } },
-                        sliderValue = config.echoAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(echoAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-// Alohida kuchli va aniq 8D Audio (Chuqurlik + Tezlik)
-                item {
-                    EffectControlCard(
-                        title = "8D Audio — Aylanish Chuqurligi (360° Radius)",
-                        subtitle = "Bosh atrofida havoda suzish aniqligi va masofasi",
-                        icon = Icons.Rounded.SurroundSound,
-                        checked = config.audio8dEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(audio8dEnabled = v) } },
-                        sliderValue = config.audio8dDepth,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(audio8dDepth = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                if (config.audio8dEnabled) {
-                    item {
-                        EffectControlCard(
-                            title = "8D Audio — Aylanish Tezligi",
-                            subtitle = "Sekin suzishdan tez aylanishgacha",
-                            icon = Icons.Rounded.Speed,
-                            checked = true,
-                            onCheckedChange = { },
-                            sliderValue = config.audio8dSpeed,
-                            onSliderChange = { v -> viewModel.updateEffects { it.copy(audio8dSpeed = v) } },
-                            accentColor = NeonPurple
-                        )
-                    }
-                }
-                item {
-                    EffectControlCard(
-                        title = "Bo'g'ilishsiz Limiter + LUFS Balans",
-                        subtitle = "Baland qo'shiqlarda ham xirillashsiz va bo'g'ilishsiz toza ovoz",
-                        icon = Icons.Rounded.Headphones,
-                        checked = config.lufsNormEnabled,
-                        onCheckedChange = { v ->
-                            viewModel.updateEffects {
-                                it.copy(lufsNormEnabled = v, multibandCompEnabled = v)
-                            }
-                        },
-                        accentColor = NeonGreen
-                    )
-                }
-// Tanlangan qo'shiqlar ro'yxati
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "TANLANGAN QO'SHIQLAR (${tracks.size})",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("TANLANGAN QO'SHIQLAR (${tracks.size})", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         if (tracks.isNotEmpty() && !isConverting) {
-                            Text(
-                                text = "Tozalash",
-                                color = Color(0xFFFF5252),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clickable { viewModel.clearAllTracks() }
-                                    .padding(4.dp)
-                            )
+                            Text("Tozalash", color = Color(0xFFFF5252), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { viewModel.clearAllTracks() }.padding(4.dp))
                         }
                     }
                 }
                 if (isScanning) {
-                    item {
-                        LinearProgressIndicator(
-                            color = NeonCyan,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    item { LinearProgressIndicator(color = NeonCyan, modifier = Modifier.fillMaxWidth()) }
                 }
                 items(items = tracks, key = { it.id }) { track ->
                     TrackListRow(
@@ -790,65 +542,22 @@ private fun TrackListRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = StudioCardDark,
-        border = BorderStroke(
-            1.dp,
-            if (isPlaying) NeonCyan else StudioCardBorder
-        )
+        border = BorderStroke(1.dp, if (isPlaying) NeonCyan else StudioCardBorder)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onTogglePlay, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    contentDescription = "Jonli DSP Tinglash",
-                    tint = if (isPlaying) NeonAmber else NeonCyan
-                )
+                Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, "Tinglash", tint = if (isPlaying) NeonAmber else NeonCyan)
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(
-                    text = track.name,
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${track.extension} → MP3 (${bitrateKbps}kbps) • ${"%.1f".format(sizeMb)} MB • 📁 ${track.folderName}_sifat",
-                    color = TextSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(track.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${track.extension} → MP3 (${bitrateKbps}kbps) • ${"%.1f".format(sizeMb)} MB • 📁 ${track.folderName}_sifat", color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             when (track.status) {
-                TrackStatus.PROCESSING -> {
-                    CircularProgressIndicator(
-                        color = NeonCyan,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                TrackStatus.COMPLETED -> {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Tayyor",
-                        tint = NeonGreen,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                else -> {
-                    if (canRemove) {
-                        IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "O'chirish",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                TrackStatus.PROCESSING -> CircularProgressIndicator(color = NeonCyan, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                TrackStatus.COMPLETED -> Icon(Icons.Rounded.CheckCircle, "Tayyor", tint = NeonGreen, modifier = Modifier.size(22.dp))
+                else -> if (canRemove) {
+                    IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, "O'chirish", tint = TextSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }

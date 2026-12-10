@@ -14,11 +14,9 @@ namespace vibeforge {
             instSparkle_.setHighShelf(sr_, 6800.0, 2.2, 0.75);
             instPluck_.setPeaking(sr_, 3600.0, 1.8, 1.25);
 
-            // Vokal "S/Sh" chiyillashini yumshatuvchi Soft De-Esser (5.8 kHz)
             double wDeEss = 2.0 * M_PI * 5800.0 / sr_;
             deEssAlpha_ = 1.0 / (1.0 + wDeEss);
 
-            // Cholg'ular mikro-tranzient aniqligi
             fastEnvAlpha_ = std::exp(-1.0 / (0.0012 * sr_));
             slowEnvAlpha_ = std::exp(-1.0 / (0.0220 * sr_));
         }
@@ -34,28 +32,23 @@ namespace vibeforge {
             instSparkle_.setHighShelf(sr_, 6800.0, instClarityAmt * 3.6, 0.75);
             instPluck_.setPeaking(sr_, 3600.0, instClarityAmt * 2.8, 1.25);
 
-            // Stereo kenglik koeffitsienti: 0.50 -> 1.0x (tabiiy), 1.0 -> 1.65x (juda keng stereo)
             double widthMultiplier = 0.65 + (stereoWidthAmt * 1.0);
 
             for (size_t i = 0; i < frames; ++i) {
                 double L = interleaved[i * 2];
                 double R = interleaved[i * 2 + 1];
 
-                // 1. Mid (Vokal + Asos) va Side (Stereo Cholg'ular) ga ajratish
                 double mid  = 0.5 * (L + R);
                 double side = 0.5 * (L - R);
 
-                // 2. Mid (O'rta chastota aniqligi - cholg'u va vokal tanasi)
                 if (midPresenceAmt > 0.001) {
                     mid = midDetail_.tick(mid, 0);
                 }
 
-                // 3. Vokalni (Mid) yutilishsiz va pichirlashsiz jonlantirish
                 if (vocalFocusAmt > 0.001) {
                     double v = vocalBody_.tick(mid, 0);
                     v = vocalPresence_.tick(v, 0);
 
-                    // Soft De-Esser: faqat keskin "S/Sh" tovushlarini yumshatish (sokin joylarga tegmaydi!)
                     double sibilance = deEssAlpha_ * (prevSibOut_ + v - prevSibIn_);
                     prevSibIn_ = v;
                     prevSibOut_ = sibilance;
@@ -67,7 +60,6 @@ namespace vibeforge {
                         v -= (sibilance >= 0.0 ? reduction : -reduction);
                     }
 
-                    // Class-A Lampa iliqligi (mayin va tabiiy tembr)
                     if (tubeWarmthAmt > 0.001) {
                         double drive = 1.0 + tubeWarmthAmt * 0.45;
                         v = std::tanh(v * drive) / std::tanh(drive);
@@ -76,7 +68,6 @@ namespace vibeforge {
                     mid = mid * (1.0 - vocalFocusAmt * 0.65) + v * (vocalFocusAmt * 0.65);
                 }
 
-                // 4. Cholg'u asboblarini (Side) ajratish va Stereo Kenglikni boshqarish
                 if (instClarityAmt > 0.001) {
                     double s = instPluck_.tick(side, 1);
                     s = instSparkle_.tick(s, 1);
@@ -90,7 +81,6 @@ namespace vibeforge {
                 }
 
                 side *= widthMultiplier;
-
                 interleaved[i * 2]     = mid + side;
                 interleaved[i * 2 + 1] = mid - side;
             }

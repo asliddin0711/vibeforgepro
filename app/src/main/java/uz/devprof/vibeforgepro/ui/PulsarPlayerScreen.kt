@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,26 +28,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AutoGraph
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.SpatialAudio
-import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Stadium
-import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -62,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,14 +69,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.devprof.vibeforgepro.model.AudioTrackItem
 import uz.devprof.vibeforgepro.system.LiveDspPlayerEngine
+import uz.devprof.vibeforgepro.system.RepeatMode as PlayerRepeatMode
 import uz.devprof.vibeforgepro.viewmodel.StudioViewModel
 
 @Composable
@@ -88,7 +84,7 @@ fun PulsarPlayerScreen(
     modifier: Modifier = Modifier
 ) {
     val allTracks by viewModel.libraryTracks.collectAsState()
-    val coverArt by viewModel.currentCoverArt.collectAsState()
+    val favoriteUris by viewModel.favoriteUris.collectAsState()
     val config by viewModel.effectConfig.collectAsState()
     val presets by viewModel.presets.collectAsState()
 
@@ -96,34 +92,35 @@ fun PulsarPlayerScreen(
     val isPlaying by LiveDspPlayerEngine.isPlaying.collectAsState()
     val posMs by LiveDspPlayerEngine.positionMs.collectAsState()
     val durMs by LiveDspPlayerEngine.durationMs.collectAsState()
+    val isShuffle by LiveDspPlayerEngine.isShuffleEnabled.collectAsState()
+    val repeatMode by LiveDspPlayerEngine.repeatMode.collectAsState()
     val spectrumBars by LiveDspPlayerEngine.spectrumBars.collectAsState()
 
-    var subTab by remember { mutableIntStateOf(0) } // 0 = Treklar, 1 = Papkalar, 2 = Barcha Jonli DSP
+    // 0 = Treklar, 1 = Papkalar, 2 = ❤️ Saralanganlar, 3 = 🎛 Jonli DSP + 10-Band EQ
+    var subTab by remember { mutableIntStateOf(0) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+
+    // Barmoq bilan surib o'tkazish (Scrubbing) holati
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPositionMs by remember { mutableFloatStateOf(0f) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "vinyl")
     val vinylAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
+        animationSpec = infiniteRepeatable(animation = tween(14000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "rot"
     )
 
-    val foldersMap = remember(allTracks) {
-        allTracks.groupBy { it.folderName }.toSortedMap()
+    val foldersMap = remember(allTracks) { allTracks.groupBy { it.folderName }.toSortedMap() }
+    val likedTracks = remember(allTracks, favoriteUris) {
+        allTracks.filter { it.uri.toString() in favoriteUris }
     }
-
     val displayedTracks = remember(allTracks, selectedFolder, searchQuery) {
         allTracks.filter { tr ->
-            val matchFolder = selectedFolder == null || tr.folderName == selectedFolder
-            val matchSearch = searchQuery.isBlank() ||
-                    tr.name.contains(searchQuery, ignoreCase = true) ||
-                    tr.artist.contains(searchQuery, ignoreCase = true)
-            matchFolder && matchSearch
+            (selectedFolder == null || tr.folderName == selectedFolder) &&
+                    (searchQuery.isBlank() || tr.name.contains(searchQuery, true) || tr.artist.contains(searchQuery, true))
         }
     }
 
@@ -132,7 +129,7 @@ fun PulsarPlayerScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Pulsar+ & Carrozzeria Now Playing Karta
+        // 1. Now Playing + Surib o'tkazuvchi Seekbar + -10s/+10s + Shuffle All + Like
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -140,153 +137,125 @@ fun PulsarPlayerScreen(
                 border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .rotate(if (isPlaying) vinylAngle else 0f)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(NeonPurple.copy(alpha = 0.45f), StudioBgDark)
-                                    )
-                                ),
+                            modifier = Modifier.size(68.dp).rotate(if (isPlaying) vinylAngle else 0f).clip(CircleShape)
+                                .background(Brush.radialGradient(listOf(NeonPurple.copy(alpha = 0.45f), StudioBgDark))),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (coverArt != null) {
-                                Image(
-                                    bitmap = coverArt!!.asImageBitmap(),
-                                    contentDescription = "Muqova",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Album,
-                                    contentDescription = null,
-                                    tint = NeonCyan,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                            }
+                            Icon(Icons.Rounded.Album, null, tint = NeonCyan, modifier = Modifier.size(36.dp))
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = currentTrack?.name ?: "Qo'shiq tanlang",
-                                color = TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = currentTrack?.artist ?: "Pulsar+ 64-Bit Real-Time DSP",
-                                color = NeonCyan,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = NeonCyan, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(26.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                spectrumBars.forEach { level ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                                spectrumBars.forEach { lvl ->
                                     Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height((level * 26f).dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(NeonCyan, NeonPurple)
-                                                )
-                                            )
+                                        modifier = Modifier.weight(1f).height((lvl * 22f).dp).clip(RoundedCornerShape(2.dp))
+                                            .background(Brush.verticalGradient(listOf(NeonCyan, NeonPurple)))
                                     )
                                 }
                             }
                         }
+
+                        // Joriy qo'shiq uchun ❤️ Like tugmasi
+                        val curLiked = currentTrack?.uri?.toString() in favoriteUris
+                        IconButton(
+                            onClick = { currentTrack?.let { viewModel.toggleFavoriteTrack(it) } },
+                            enabled = currentTrack != null
+                        ) {
+                            Icon(
+                                imageVector = if (curLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Like",
+                                tint = if (curLiked) Color(0xFFFF4081) else TextSecondary
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val safeDur = durMs.coerceAtLeast(1L)
+
+                    // Surib o'tkazuvchi Seekbar (Scrubbing)
+                    val safeDur = durMs.coerceAtLeast(1L).toFloat()
+                    val activeSliderPos = if (isScrubbing) scrubPositionMs else posMs.toFloat().coerceIn(0f, safeDur)
                     Slider(
-                        value = posMs.toFloat().coerceIn(0f, safeDur.toFloat()),
-                        onValueChange = { LiveDspPlayerEngine.seekTo(it.toLong()) },
-                        valueRange = 0f..safeDur.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = NeonCyan,
-                            activeTrackColor = NeonCyan,
-                            inactiveTrackColor = StudioCardBorder
-                        ),
+                        value = activeSliderPos,
+                        onValueChange = {
+                            isScrubbing = true
+                            scrubPositionMs = it
+                        },
+                        onValueChangeFinished = {
+                            LiveDspPlayerEngine.seekTo(scrubPositionMs.toLong())
+                            isScrubbing = false
+                        },
+                        valueRange = 0f..safeDur,
+                        colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan, inactiveTrackColor = StudioCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(formatTimeMs(posMs), color = TextSecondary, fontSize = 11.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTimeMs(activeSliderPos.toLong()), color = if (isScrubbing) NeonAmber else TextSecondary, fontSize = 11.sp)
                         Text(formatTimeMs(durMs), color = TextSecondary, fontSize = 11.sp)
                     }
+// Tugmalar: Shuffle | -10s | Prev | Play/Pause | Next | +10s | Repeat
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(22.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(onClick = { LiveDspPlayerEngine.playPrevious() }) {
-                            Icon(
-                                Icons.Rounded.SkipPrevious,
-                                contentDescription = "Oldingi",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(32.dp)
-                            )
+                        IconButton(onClick = { LiveDspPlayerEngine.toggleShuffle() }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (isShuffle) NeonGreen else TextSecondary)
+                        }
+                        IconButton(onClick = { LiveDspPlayerEngine.skipBy(-10_000L) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Replay10, "-10s", tint = TextPrimary)
+                        }
+                        IconButton(onClick = { LiveDspPlayerEngine.playPrevious() }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.SkipPrevious, "Oldingi", tint = TextPrimary, modifier = Modifier.size(28.dp))
                         }
                         Surface(
                             shape = CircleShape,
                             color = NeonCyan,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clickable {
-                                    if (currentTrack == null && allTracks.isNotEmpty()) {
-                                        viewModel.playLibraryQueue(allTracks, 0)
-                                    } else {
-                                        LiveDspPlayerEngine.togglePlayPause()
-                                    }
+                            modifier = Modifier.size(50.dp).clickable {
+                                if (currentTrack == null && allTracks.isNotEmpty()) {
+                                    viewModel.playLibraryQueue(allTracks, 0)
+                                } else {
+                                    LiveDspPlayerEngine.togglePlayPause()
                                 }
+                            }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Ijro",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(32.dp)
+                                    contentDescription = "Ijro", tint = Color.Black, modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
-                        IconButton(onClick = { LiveDspPlayerEngine.playNext() }) {
+                        IconButton(onClick = { LiveDspPlayerEngine.playNext() }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.SkipNext, "Keyingi", tint = TextPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        IconButton(onClick = { LiveDspPlayerEngine.skipBy(10_000L) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Forward10, "+10s", tint = TextPrimary)
+                        }
+                        IconButton(onClick = { LiveDspPlayerEngine.cycleRepeatMode() }, modifier = Modifier.size(36.dp)) {
                             Icon(
-                                Icons.Rounded.SkipNext,
-                                contentDescription = "Keyingi",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(32.dp)
+                                imageVector = if (repeatMode == PlayerRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                contentDescription = "Repeat",
+                                tint = if (repeatMode != PlayerRepeatMode.OFF) NeonCyan else TextSecondary
                             )
                         }
                     }
                 }
             }
         }
-// 2. Tezkor Presetlar Qatori (Jonli ta'sir qiladi)
+// 2. Tezkor Presetlar
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(presets, key = { it.id }) { preset ->
@@ -296,36 +265,33 @@ fun PulsarPlayerScreen(
                         label = { Text(preset.title, fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = NeonPurple.copy(alpha = 0.35f),
-                            selectedLabelColor = NeonCyan,
-                            containerColor = StudioCardDark,
-                            labelColor = TextPrimary
+                            selectedLabelColor = NeonCyan, containerColor = StudioCardDark, labelColor = TextPrimary
                         )
                     )
                 }
             }
         }
-// 3. Ichki Bo'limlar: Barcha Treklar | Papkalar | Barcha Jonli DSP Parametrlar
+// 3. 4 ta Tab: Treklar | Papkalar | ❤️ Saralanganlar | 🎛 Jonli DSP + EQ
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val tabs = listOf("🎵 Treklar (${allTracks.size})", "📁 Papkalar (${foldersMap.size})", "🎛 Jonli DSP")
-                tabs.forEachIndexed { idx, label ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val tabs = listOf(
+                    "🎵 Treklar (${allTracks.size})",
+                    "📁 Papkalar (${foldersMap.size})",
+                    "❤️ Saralangan (${likedTracks.size})",
+                    "🎛 Jonli DSP & EQ"
+                )
+                items(tabs.size) { idx ->
                     FilterChip(
                         selected = subTab == idx,
                         onClick = {
                             subTab = idx
                             if (idx == 0) selectedFolder = null
                         },
-                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(tabs[idx], fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = NeonCyan.copy(alpha = 0.25f),
-                            selectedLabelColor = NeonCyan,
-                            containerColor = StudioCardDark,
-                            labelColor = TextSecondary
-                        ),
-                        modifier = Modifier.weight(1f)
+                            selectedLabelColor = NeonCyan, containerColor = StudioCardDark, labelColor = TextSecondary
+                        )
                     )
                 }
             }
@@ -333,25 +299,26 @@ fun PulsarPlayerScreen(
         when (subTab) {
             0 -> {
                 item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Qo'shiq yoki ijrochi qidirish...", color = TextSecondary, fontSize = 12.sp) },
+                            placeholder = { Text("Qidirish...", color = TextSecondary, fontSize = 12.sp) },
                             singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = NeonCyan,
-                                unfocusedBorderColor = StudioCardBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
-                            ),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = NeonCyan, unfocusedBorderColor = StudioCardBorder, focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary),
                             modifier = Modifier.weight(1f)
                         )
+                        Button(
+                            onClick = { if (displayedTracks.isNotEmpty()) viewModel.playLibraryQueue(displayedTracks, 0, forceShuffle = true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonPurple, contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Shuffle All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                         IconButton(onClick = { viewModel.reloadDeviceLibrary() }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Yangilash", tint = NeonCyan)
+                            Icon(Icons.Rounded.Refresh, "Yangilash", tint = NeonCyan)
                         }
                     }
                 }
@@ -360,6 +327,8 @@ fun PulsarPlayerScreen(
                     LibraryTrackRow(
                         track = tr,
                         isCurrent = currentTrack?.id == tr.id,
+                        isLiked = tr.uri.toString() in favoriteUris,
+                        onToggleLike = { viewModel.toggleFavoriteTrack(tr) },
                         onClick = { viewModel.playLibraryQueue(displayedTracks, idx) }
                     )
                 }
@@ -369,18 +338,11 @@ fun PulsarPlayerScreen(
                     items(foldersMap.keys.toList()) { folder ->
                         val count = foldersMap[folder]?.size ?: 0
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedFolder = folder },
-                            shape = RoundedCornerShape(12.dp),
-                            color = StudioCardDark,
-                            border = BorderStroke(1.dp, StudioCardBorder)
+                            modifier = Modifier.fillMaxWidth().clickable { selectedFolder = folder },
+                            shape = RoundedCornerShape(12.dp), color = StudioCardDark, border = BorderStroke(1.dp, StudioCardBorder)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Folder, contentDescription = null, tint = NeonAmber, modifier = Modifier.size(28.dp))
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Folder, null, tint = NeonAmber, modifier = Modifier.size(26.dp))
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(folder, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -391,11 +353,20 @@ fun PulsarPlayerScreen(
                     }
                 } else {
                     item {
-                        FilterChip(
-                            selected = true,
-                            onClick = { selectedFolder = null },
-                            label = { Text("← Barcha papkalarga qaytish ($selectedFolder)") }
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = true, onClick = { selectedFolder = null }, label = { Text("← Papkalar ($selectedFolder)") })
+                            Button(
+                                onClick = {
+                                    val ft = foldersMap[selectedFolder].orEmpty()
+                                    if (ft.isNotEmpty()) viewModel.playLibraryQueue(ft, 0, forceShuffle = true)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonPurple, contentColor = Color.White)
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Shuffle All", fontSize = 11.sp)
+                            }
+                        }
                     }
                     val folderTracks = foldersMap[selectedFolder].orEmpty()
                     items(folderTracks.size, key = { folderTracks[it].id }) { idx ->
@@ -403,180 +374,59 @@ fun PulsarPlayerScreen(
                         LibraryTrackRow(
                             track = tr,
                             isCurrent = currentTrack?.id == tr.id,
+                            isLiked = tr.uri.toString() in favoriteUris,
+                            onToggleLike = { viewModel.toggleFavoriteTrack(tr) },
                             onClick = { viewModel.playLibraryQueue(folderTracks, idx) }
                         )
                     }
                 }
             }
-// TAB 2: Studio Konverterdagi BARCHA Parametrlar (Real-Vaqt Jonli DSP)
+// ❤️ Saralanganlar Tabi
             2 -> {
+                if (likedTracks.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Hali saralangan qo'shiqlar yo'q. Qo'shiq yonidagi ❤️ belgisini bosing!",
+                            color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    item {
+                        Button(
+                            onClick = { viewModel.playLibraryQueue(likedTracks, 0, forceShuffle = true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4081), contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Saralanganlarni Aralashtirib Chalish (${likedTracks.size})", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    items(likedTracks.size, key = { likedTracks[it].id }) { idx ->
+                        val tr = likedTracks[idx]
+                        LibraryTrackRow(
+                            track = tr,
+                            isCurrent = currentTrack?.id == tr.id,
+                            isLiked = true,
+                            onToggleLike = { viewModel.toggleFavoriteTrack(tr) },
+                            onClick = { viewModel.playLibraryQueue(likedTracks, idx) }
+                        )
+                    }
+                }
+            }
+// 🎛 Jonli DSP + 10-Band Grafik Ekvalayzer
+            3 -> {
                 item {
-                    EffectControlCard(
-                        title = "AI Aqlli Musiqa Tahlili + Auto-Stereo",
-                        subtitle = "Eski/xira/bassni avtomatik tanish + Mono→Stereo & 2 kanal balansi",
-                        icon = Icons.Rounded.AutoGraph,
-                        checked = config.autoMasteringEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(autoMasteringEnabled = v) } },
-                        accentColor = NeonGreen
+                    GraphicEq10Card(
+                        enabled = config.graphicEqEnabled,
+                        bandsDb = config.eqBandsDb,
+                        onToggleEnabled = { v -> viewModel.updateEffects { it.copy(graphicEqEnabled = v) } },
+                        onBandChange = { idx, db -> viewModel.updateEqBand(idx, db) },
+                        onReset = { viewModel.resetEqBands() }
                     )
                 }
                 item {
-                    EffectControlCard(
-                        title = "Vokal Fokus (Xonanda Ovozi + Lampa)",
-                        subtitle = "Vokalni oldinga chiqarish, De-Esser va Class-A Lampa iliqligi",
-                        icon = Icons.Rounded.Mic,
-                        checked = config.vocalInstEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(vocalInstEnabled = v) } },
-                        sliderValue = config.vocalFocusAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(vocalFocusAmount = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Cholg'ular Aniqligi (Doira, Rubob, Gitara)",
-                        subtitle = "Har bir cholg'u tor chertilishi va zarbasini ajratish",
-                        icon = Icons.Rounded.Piano,
-                        checked = config.vocalInstEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(vocalInstEnabled = v) } },
-                        sliderValue = config.instClarityAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(instClarityAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Hayotiy Akustika (Xona & Binaural Sahna)",
-                        subtitle = "6-nuqtali tabiiy aks-sadolar + kalonka bosimini yo'qotish",
-                        icon = Icons.Rounded.AutoAwesome,
-                        checked = config.liveRealismEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(liveRealismEnabled = v) } },
-                        sliderValue = config.liveRealismAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(liveRealismAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Carrozzeria Time-Alignment (Mashina Markazi)",
-                        subtitle = "Ovozni eshikdan old oyna markaziga olish (${"%.1f".format(config.carTimeAlignMs)} ms)",
-                        icon = Icons.Rounded.DirectionsCar,
-                        checked = config.carTimeAlignMs > 0.05f,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(carTimeAlignMs = if (v) 1.5f else 0f) } },
-                        sliderValue = (config.carTimeAlignMs / 4.5f).coerceIn(0f, 1f),
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(carTimeAlignMs = v * 4.5f) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "3D Jonli Sahna (Live Stage)",
-                        subtitle = "Mid/Side kengaytirish + Haas chuqurligi",
-                        icon = Icons.Rounded.SpatialAudio,
-                        checked = config.stage3dEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(stage3dEnabled = v) } },
-                        sliderValue = config.stage3dAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(stage3dAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Zarba va Analog Iliqlik",
-                        subtitle = "Transient Shaper + Studiya Tape garmonikasi",
-                        icon = Icons.Rounded.GraphicEq,
-                        checked = config.transientAnalogEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(transientAnalogEnabled = v) } },
-                        sliderValue = config.transientAnalogAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(transientAnalogAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Smart Sub-Bass X (Sabvufer)",
-                        subtitle = "34Hz himoya + MaxxBass chuqur g'irillashsiz bass",
-                        icon = Icons.Rounded.Speaker,
-                        checked = config.superBassXEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(superBassXEnabled = v) } },
-                        sliderValue = config.superBassXAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(superBassXAmount = v) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Sub-Bass Boost (Linear Phase)",
-                        subtitle = "Sub-Harmonic generator + Chuqur toza bass",
-                        icon = Icons.Rounded.Equalizer,
-                        checked = config.bassEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(bassEnabled = v) } },
-                        sliderValue = config.bassAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(bassAmount = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Carizer (Carrozzeria DSP)",
-                        subtitle = "Mashina saloni uchun tiniq Mid + keng Stereo",
-                        icon = Icons.Rounded.DirectionsCar,
-                        checked = config.carizerEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(carizerEnabled = v) } },
-                        sliderValue = config.carizerAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(carizerAmount = v) } },
-                        accentColor = NeonPurple
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Konsert Zali (Concert Hall)",
-                        subtitle = "Katta zal jonli akustik aks-sadosi",
-                        icon = Icons.Rounded.Stadium,
-                        checked = config.concertEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(concertEnabled = v) } },
-                        sliderValue = config.concertAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(concertAmount = v) } },
-                        accentColor = NeonAmber
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "Studiya Exo (Ping-Pong Aks-sado)",
-                        subtitle = "Vokalga xalaqit bermaydigan mayin stereo aks-sado",
-                        icon = Icons.Rounded.Repeat,
-                        checked = config.echoEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(echoEnabled = v) } },
-                        sliderValue = config.echoAmount,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(echoAmount = v) } },
-                        accentColor = NeonGreen
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "8D Havoda Suzuvchi 360°",
-                        subtitle = "O'rtada uzilmaydigan organik Binaural 8D aylanish",
-                        icon = Icons.Rounded.SurroundSound,
-                        checked = config.audio8dEnabled,
-                        onCheckedChange = { v -> viewModel.updateEffects { it.copy(audio8dEnabled = v) } },
-                        sliderValue = config.audio8dSpeed,
-                        onSliderChange = { v -> viewModel.updateEffects { it.copy(audio8dSpeed = v) } },
-                        accentColor = NeonCyan
-                    )
-                }
-                item {
-                    EffectControlCard(
-                        title = "4-Band Kompressor + LUFS Limiter",
-                        subtitle = "Bass urganida vokal pasaymasligi va xirillashsiz balandlik",
-                        icon = Icons.Rounded.Headphones,
-                        checked = config.lufsNormEnabled,
-                        onCheckedChange = { v ->
-                            viewModel.updateEffects {
-                                it.copy(lufsNormEnabled = v, multibandCompEnabled = v)
-                            }
-                        },
-                        accentColor = NeonGreen
-                    )
+                    AllDspEffectCardsList(viewModel = viewModel)
                 }
             }
         }
@@ -586,55 +436,39 @@ fun PulsarPlayerScreen(
 private fun LibraryTrackRow(
     track: AudioTrackItem,
     isCurrent: Boolean,
+    isLiked: Boolean,
+    onToggleLike: () -> Unit,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = if (isCurrent) NeonCyan.copy(alpha = 0.14f) else StudioCardDark,
         border = BorderStroke(1.dp, if (isCurrent) NeonCyan else StudioCardBorder)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = if (isCurrent) NeonCyan else TextSecondary,
-                modifier = Modifier.size(22.dp)
+                contentDescription = null, tint = if (isCurrent) NeonCyan else TextSecondary, modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.name,
-                    color = if (isCurrent) NeonCyan else TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${track.artist} • 📁 ${track.folderName}",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Text(track.name, color = if (isCurrent) NeonCyan else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${track.artist} • 📁 ${track.folderName}", color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(formatTimeMs(track.durationMs), color = TextSecondary, fontSize = 10.sp)
+            IconButton(onClick = onToggleLike, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (isLiked) Color(0xFFFF4081) else TextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Text(
-                text = formatTimeMs(track.durationMs),
-                color = TextSecondary,
-                fontSize = 11.sp
-            )
         }
     }
 }
 private fun formatTimeMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60L
-    val sec = totalSec % 60L
-    return "%02d:%02d".format(min, sec)
+    return "%02d:%02d".format(totalSec / 60L, totalSec % 60L)
 }

@@ -42,4 +42,6 @@ namespace vibeforge {
         std::atomic<int> currentTargetThreads_{4};
     };
 
+    using ResourceMonitor = AdaptiveResourceController;
+
 } // namespace vibeforge

@@ -37,14 +37,12 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeSetLiveParams(
         jboolean autoMasterOn,
         jboolean vocalInstOn, jfloat vocalFocusAmt, jfloat deEsserAmt, jfloat midPresenceAmt,
         jfloat instClarityAmt, jfloat stereoWidthAmt, jfloat tubeWarmthAmt,
-        jboolean liveRealismOn, jfloat liveRealismAmt, jfloat carTimeAlignMs,
-        jboolean multibandOn,
-        jboolean aiOn, jfloat aiAmt,
-        jboolean stageOn, jfloat stageAmt,
+        jboolean graphicEqOn, jfloatArray eqBandsArr,
         jboolean transOn, jfloat transAmt,
         jboolean bassOn, jfloat bassAmt, jfloat punchBassAmt,
         jboolean superBassXOn, jfloat superBassXAmt,
         jboolean carizerOn, jfloat carizerAmt,
+        jboolean stageOn, jfloat stageAmt,
         jboolean concertOn, jfloat concertAmt,
         jboolean echoOn, jfloat echoAmt,
         jboolean audio8dOn, jfloat audio8dSpeed, jfloat audio8dDepth,
@@ -58,15 +56,19 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeSetLiveParams(
     gLiveParams.instClarityAmount.store(instClarityAmt);
     gLiveParams.stereoWidthAmount.store(stereoWidthAmt);
     gLiveParams.tubeWarmthAmount.store(tubeWarmthAmt);
-    gLiveParams.liveRealismEnabled.store(liveRealismOn);
-    gLiveParams.liveRealismAmount.store(liveRealismAmt);
-    gLiveParams.carTimeAlignMs.store(carTimeAlignMs);
-    gLiveParams.multibandCompEnabled.store(multibandOn);
+    gLiveParams.graphicEqEnabled.store(graphicEqOn);
 
-    gLiveParams.aiRestoreEnabled.store(aiOn);
-    gLiveParams.aiRestoreAmount.store(aiAmt);
-    gLiveParams.stage3dEnabled.store(stageOn);
-    gLiveParams.stage3dAmount.store(stageAmt);
+    if (eqBandsArr != nullptr) {
+        jsize len = env->GetArrayLength(eqBandsArr);
+        jfloat* elems = env->GetFloatArrayElements(eqBandsArr, nullptr);
+        if (elems != nullptr) {
+            for (int b = 0; b < 10 && b < len; ++b) {
+                gLiveParams.eqBandsDb[b].store(elems[b]);
+            }
+            env->ReleaseFloatArrayElements(eqBandsArr, elems, JNI_ABORT);
+        }
+    }
+
     gLiveParams.transientAnalogEnabled.store(transOn);
     gLiveParams.transientAnalogAmount.store(transAmt);
     gLiveParams.bassEnabled.store(bassOn);
@@ -76,6 +78,8 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeSetLiveParams(
     gLiveParams.superBassXAmount.store(superBassXAmt);
     gLiveParams.carizerEnabled.store(carizerOn);
     gLiveParams.carizerAmount.store(carizerAmt);
+    gLiveParams.stage3dEnabled.store(stageOn);
+    gLiveParams.stage3dAmount.store(stageAmt);
     gLiveParams.concertEnabled.store(concertOn);
     gLiveParams.concertAmount.store(concertAmt);
     gLiveParams.echoEnabled.store(echoOn);
@@ -90,20 +94,16 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeSetLiveParams(
 JNIEXPORT jlong JNICALL
 Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateSession(
         JNIEnv* env, jobject thiz,
-        jint sampleRate,
-        jint outputFd,
-        jint bitrateKbps,
+        jint sampleRate, jint outputFd, jint bitrateKbps,
         jboolean autoMasterOn,
         jboolean vocalInstOn, jdouble vocalFocusAmt, jdouble deEsserAmt, jdouble midPresenceAmt,
         jdouble instClarityAmt, jdouble stereoWidthAmt, jdouble tubeWarmthAmt,
-        jboolean liveRealismOn, jdouble liveRealismAmt, jdouble carTimeAlignMs,
-        jboolean multibandOn,
-        jboolean aiOn, jdouble aiAmt,
-        jboolean stageOn, jdouble stageAmt,
+        jboolean graphicEqOn, jfloatArray eqBandsArr,
         jboolean transOn, jdouble transAmt,
         jboolean bassOn, jdouble bassAmt, jdouble punchBassAmt,
         jboolean superBassXOn, jdouble superBassXAmt,
         jboolean carizerOn, jdouble carizerAmt,
+        jboolean stageOn, jdouble stageAmt,
         jboolean concertOn, jdouble concertAmt,
         jboolean echoOn, jdouble echoAmt,
         jboolean audio8dOn, jdouble audio8dSpeed, jdouble audio8dDepth,
@@ -119,15 +119,19 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateSession(
     cfg.instClarityAmount = instClarityAmt;
     cfg.stereoWidthAmount = stereoWidthAmt;
     cfg.tubeWarmthAmount = tubeWarmthAmt;
-    cfg.liveRealismEnabled = liveRealismOn;
-    cfg.liveRealismAmount = liveRealismAmt;
-    cfg.carTimeAlignMs = carTimeAlignMs;
-    cfg.multibandCompEnabled = multibandOn;
+    cfg.graphicEqEnabled = graphicEqOn;
 
-    cfg.aiRestoreEnabled = aiOn;
-    cfg.aiRestoreAmount = aiAmt;
-    cfg.stage3dEnabled = stageOn;
-    cfg.stage3dAmount = stageAmt;
+    if (eqBandsArr != nullptr) {
+        jsize len = env->GetArrayLength(eqBandsArr);
+        jfloat* elems = env->GetFloatArrayElements(eqBandsArr, nullptr);
+        if (elems != nullptr) {
+            for (int b = 0; b < 10 && b < len; ++b) {
+                cfg.eqBandsDb[b] = static_cast<double>(elems[b]);
+            }
+            env->ReleaseFloatArrayElements(eqBandsArr, elems, JNI_ABORT);
+        }
+    }
+
     cfg.transientAnalogEnabled = transOn;
     cfg.transientAnalogAmount = transAmt;
     cfg.bassEnabled = bassOn;
@@ -137,6 +141,8 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateSession(
     cfg.superBassXAmount = superBassXAmt;
     cfg.carizerEnabled = carizerOn;
     cfg.carizerAmount = carizerAmt;
+    cfg.stage3dEnabled = stageOn;
+    cfg.stage3dAmount = stageAmt;
     cfg.concertEnabled = concertOn;
     cfg.concertAmount = concertAmt;
     cfg.echoEnabled = echoOn;
@@ -152,8 +158,7 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateSession(
 
 JNIEXPORT jlong JNICALL
 Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateLivePlayerSession(
-        JNIEnv* env, jobject thiz,
-        jint sampleRate
+        JNIEnv* env, jobject thiz, jint sampleRate
 ) {
     RenderConfig defaultCfg;
     auto* session = new PcmSessionProcessor(sampleRate, -1, defaultCfg, &gLiveParams);
@@ -162,14 +167,10 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeCreateLivePlayerSess
 
 JNIEXPORT void JNICALL
 Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeProcessPcm(
-        JNIEnv* env, jobject thiz,
-        jlong sessionPtr,
-        jshortArray pcmArray,
-        jint frameCount
+        JNIEnv* env, jobject thiz, jlong sessionPtr, jshortArray pcmArray, jint frameCount
 ) {
     if (sessionPtr == 0 || frameCount <= 0) return;
     auto* session = reinterpret_cast<PcmSessionProcessor*>(sessionPtr);
-
     jshort* elements = env->GetShortArrayElements(pcmArray, nullptr);
     if (elements) {
         session->processInterleavedBlock(elements, static_cast<size_t>(frameCount));
@@ -179,8 +180,7 @@ Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeProcessPcm(
 
 JNIEXPORT void JNICALL
 Java_uz_devprof_vibeforgepro_bridge_NativeAudioBridge_nativeFinishAndDestroySession(
-        JNIEnv* env, jobject thiz,
-        jlong sessionPtr
+        JNIEnv* env, jobject thiz, jlong sessionPtr
 ) {
     if (sessionPtr != 0) {
         auto* session = reinterpret_cast<PcmSessionProcessor*>(sessionPtr);

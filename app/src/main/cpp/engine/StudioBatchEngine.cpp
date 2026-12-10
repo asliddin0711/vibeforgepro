@@ -4,21 +4,25 @@
 #include <cmath>
 #include <algorithm>
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "VibeForgeEngine", __VA_ARGS__)
 
 namespace vibeforge {
 
     PcmSessionProcessor::PcmSessionProcessor(
             int sampleRate, int outputFd, const RenderConfig& config, LiveAudioParams* liveRef
-    ) : baseRate_(sampleRate), factor_(4), outputFd_(outputFd), config_(config), liveRef_(liveRef) {
+    ) : baseRate_(sampleRate), factor_(outputFd >= 0 ? 4 : 2), outputFd_(outputFd),
+        config_(config), liveRef_(liveRef) {
         double baseRateD = static_cast<double>(baseRate_);
         double highRate  = baseRateD * factor_;
 
         channelBalancer_ = std::make_unique<ChannelBalancer>(baseRateD);
         masteringBrain_  = std::make_unique<AdaptiveMasteringBrain>(baseRateD);
         vocalInstEngine_ = std::make_unique<VocalInstrumentEngine>(baseRateD);
-        acousticRealism_ = std::make_unique<AcousticRealismProcessor>(baseRateD);
-        multibandComp_   = std::make_unique<MultibandCompressor4>(baseRateD);
+        graphicEq_       = std::make_unique<GraphicEq10Processor>(baseRateD);
         spatial3d_       = std::make_unique<Spatial3DProcessor>(baseRateD);
 
         enhancer_        = std::make_unique<LiveEnhancer>(highRate);
@@ -75,14 +79,12 @@ namespace vibeforge {
 
             active.autoMasteringEnabled   = liveRef_->autoMasteringEnabled.load();
             active.vocalInstEnabled       = liveRef_->vocalInstEnabled.load();
-            active.liveRealismEnabled     = liveRef_->liveRealismEnabled.load();
-            active.multibandCompEnabled   = liveRef_->multibandCompEnabled.load();
-            active.aiRestoreEnabled       = liveRef_->aiRestoreEnabled.load();
-            active.stage3dEnabled         = liveRef_->stage3dEnabled.load();
+            active.graphicEqEnabled       = liveRef_->graphicEqEnabled.load();
             active.transientAnalogEnabled = liveRef_->transientAnalogEnabled.load();
             active.bassEnabled            = liveRef_->bassEnabled.load();
             active.superBassXEnabled      = liveRef_->superBassXEnabled.load();
             active.carizerEnabled         = liveRef_->carizerEnabled.load();
+            active.stage3dEnabled         = liveRef_->stage3dEnabled.load();
             active.concertEnabled         = liveRef_->concertEnabled.load();
             active.echoEnabled            = liveRef_->echoEnabled.load();
             active.audio8dEnabled         = liveRef_->audio8dEnabled.load();
@@ -94,20 +96,20 @@ namespace vibeforge {
             active.instClarityAmount      = liveRef_->instClarityAmount.load();
             active.stereoWidthAmount      = liveRef_->stereoWidthAmount.load();
             active.tubeWarmthAmount       = liveRef_->tubeWarmthAmount.load();
-            active.liveRealismAmount      = liveRef_->liveRealismAmount.load();
-            active.carTimeAlignMs         = liveRef_->carTimeAlignMs.load();
-
-            active.aiRestoreAmount        = liveRef_->aiRestoreAmount.load();
-            active.stage3dAmount          = liveRef_->stage3dAmount.load();
             active.transientAnalogAmount  = liveRef_->transientAnalogAmount.load();
             active.bassAmount             = liveRef_->bassAmount.load();
             active.punchBassAmount        = liveRef_->punchBassAmount.load();
             active.superBassXAmount       = liveRef_->superBassXAmount.load();
             active.carizerAmount          = liveRef_->carizerAmount.load();
+            active.stage3dAmount          = liveRef_->stage3dAmount.load();
             active.concertAmount          = liveRef_->concertAmount.load();
             active.echoAmount             = liveRef_->echoAmount.load();
             active.audio8dSpeed           = liveRef_->audio8dSpeed.load();
             active.audio8dDepth           = liveRef_->audio8dDepth.load();
+
+            for (int b = 0; b < 10; ++b) {
+                active.eqBandsDb[b] = liveRef_->eqBandsDb[b].load();
+            }
         }
 
         const size_t totalSamples1x = frameCount * 2;
@@ -120,55 +122,46 @@ namespace vibeforge {
         double* __restrict p1x = buf1x_.data();
         double* __restrict pHigh = buf8x_.data();
 
-        // 1. 16-bit PCM -> 64-bit Double + Kirish RMS o'lchash
         constexpr double inv32768 = 1.0 / 32768.0;
-        double sumSq = 0.0;
-        for (size_t i = 0; i < totalSamples1x; ++i) {
-            double s = static_cast<double>(pcmSamples[i]) * inv32768;
-            p1x[i] = s;
-            sumSq += s * s;
+        size_t i = 0;
+#if defined(__aarch64__)
+        const float32x4_t vInv = vdupq_n_f32(static_cast<float>(inv32768));
+        for (; i + 4 <= totalSamples1x; i += 4) {
+            int16x4_t s16 = vld1_s16(pcmSamples + i);
+            float32x4_t f32 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(s16)), vInv);
+            vst1q_f64(p1x + i, vcvt_f64_f32(vget_low_f32(f32)));
+            vst1q_f64(p1x + i + 2, vcvt_f64_f32(vget_high_f32(f32)));
+        }
+#endif
+        for (; i < totalSamples1x; ++i) {
+            p1x[i] = static_cast<double>(pcmSamples[i]) * inv32768;
         }
 
-        // 2. ANTI-MUDDY HEADROOM (-5.35 dB toza zaxira — baland bassli qo'shiq bo'g'ilmaydi!)
-        double inputRms = std::sqrt(sumSq / static_cast<double>(totalSamples1x) + 1e-12);
-        double loudnessScale = std::clamp(0.24 / (inputRms + 0.06), 0.45, 1.0);
-        constexpr double headroomGain = 0.54;
-
-        for (size_t i = 0; i < totalSamples1x; ++i) {
-            p1x[i] *= headroomGain;
+        // 15ms Anti-Click Ramp + 0.86x To'liq Jonli Energiya (1-davr oltin quvvati!)
+        const size_t rampTotal = static_cast<size_t>(0.015 * baseRate_);
+        for (size_t f = 0; f < frameCount; ++f) {
+            double ramp = (rampCursor_ < rampTotal)
+                    ? (static_cast<double>(rampCursor_++) / static_cast<double>(rampTotal)) : 1.0;
+            double g = 0.86 * ramp;
+            p1x[f * 2]     *= g;
+            p1x[f * 2 + 1] *= g;
         }
 
-        // 3. Mono -> Stereo aylantirish va 2 kanal balansini 100% tenglashtirish
         channelBalancer_->process(p1x, frameCount);
-
-        // 4. Qo'shiq grafigini oldindan/real-vaqtda tahlil qilib muvozanatlash
         if (active.autoMasteringEnabled) {
             masteringBrain_->process(p1x, frameCount, true);
         }
-
-        // 5. Vokal, De-Esser, Mid, Cholg'ular va Stereo Kenglik (Yutilish va pichirlash 0%!)
         if (active.vocalInstEnabled) {
             vocalInstEngine_->process(
                     p1x, frameCount,
-                    active.vocalFocusAmount * loudnessScale,
-                    active.deEsserAmount,
-                    active.midPresenceAmount * loudnessScale,
-                    active.instClarityAmount * loudnessScale,
-                    active.stereoWidthAmount,
-                    active.tubeWarmthAmount * loudnessScale
+                    active.vocalFocusAmount, active.deEsserAmount,
+                    active.midPresenceAmount, active.instClarityAmount,
+                    active.stereoWidthAmount, active.tubeWarmthAmount
             );
         }
-
-        // 6. Hayotiy Akustika + Carrozzeria Time-Alignment
-        if (active.liveRealismEnabled || active.carTimeAlignMs > 0.01) {
-            acousticRealism_->process(
-                    p1x, frameCount,
-                    active.liveRealismEnabled ? active.liveRealismAmount : 0.0,
-                    active.carTimeAlignMs
-            );
+        if (active.graphicEqEnabled) {
+            graphicEq_->process(p1x, frameCount, active.eqBandsDb);
         }
-
-        // 7. 3D Sahna, Ping-Pong Exo, Konsert Zali va Alohida Yuqori Aniqlikdagi 8D Audio
         if (active.stage3dEnabled || active.concertEnabled || active.echoEnabled || active.audio8dEnabled) {
             spatial3d_->process(
                     p1x, frameCount,
@@ -179,99 +172,74 @@ namespace vibeforge {
             );
         }
 
-        // 8. 4-Band Multiband Kompressor
-        if (active.multibandCompEnabled) {
-            multibandComp_->process(p1x, frameCount, true);
-        }
-
-        // 9. 4x Upsampling (192 kHz)
-        constexpr double invFactor = 0.25;
+        // Moslashuvchan Oversampling (2x Jonli Pleyer / 4x Studio Konverter)
+        const double invFactor = 1.0 / static_cast<double>(factor_);
         for (size_t f = 0; f < frameCount; ++f) {
             double curL = p1x[f * 2];
             double curR = p1x[f * 2 + 1];
             double dL = (curL - prevL_) * invFactor;
             double dR = (curR - prevR_) * invFactor;
 
-            size_t baseIdx = f * 8;
-            pHigh[baseIdx]     = prevL_ + dL;
-            pHigh[baseIdx + 1] = prevR_ + dR;
-            pHigh[baseIdx + 2] = prevL_ + dL * 2.0;
-            pHigh[baseIdx + 3] = prevR_ + dR * 2.0;
-            pHigh[baseIdx + 4] = prevL_ + dL * 3.0;
-            pHigh[baseIdx + 5] = prevR_ + dR * 3.0;
-            pHigh[baseIdx + 6] = curL;
-            pHigh[baseIdx + 7] = curR;
-
+            size_t baseIdx = f * factor_ * 2;
+            for (int s = 0; s < factor_; ++s) {
+                pHigh[baseIdx + s * 2]     = prevL_ + dL * (s + 1);
+                pHigh[baseIdx + s * 2 + 1] = prevR_ + dR * (s + 1);
+            }
             prevL_ = curL;
             prevR_ = curR;
         }
 
-        // 10. Zarba, Smart Sub-Bass X, Sub-Bass + Punch Bass va Carizer
         if (active.transientAnalogEnabled) {
-            enhancer_->process(pHigh, framesHigh, active.transientAnalogAmount * loudnessScale);
+            enhancer_->process(pHigh, framesHigh, active.transientAnalogAmount);
         }
         if (active.superBassXEnabled) {
-            smartSubBass_->process(pHigh, framesHigh, true, active.superBassXAmount * loudnessScale);
+            smartSubBass_->process(pHigh, framesHigh, true, active.superBassXAmount);
         }
         if (active.bassEnabled || active.carizerEnabled) {
-            double combinedBass = std::clamp((active.bassAmount * 0.65 + active.punchBassAmount * 0.45), 0.0, 1.0);
-            bassCarizer_->process(
-                    pHigh, framesHigh,
-                    active.bassEnabled, combinedBass * loudnessScale,
-                    active.carizerEnabled, active.carizerAmount * loudnessScale
-            );
-        }
-
-        // Chiqish balandligini tabiiy tiklash (+4.2 dB) va Soft Limiter
-        constexpr double makeupOut = 1.62;
-        for (size_t i = 0; i < totalSamplesHigh; ++i) {
-            pHigh[i] *= makeupOut;
+            double combinedBass = std::clamp(active.bassAmount * 0.65 + active.punchBassAmount * 0.45, 0.0, 1.0);
+            bassCarizer_->process(pHigh, framesHigh, active.bassEnabled, combinedBass,
+                    active.carizerEnabled, active.carizerAmount);
         }
         limiter_->process(pHigh, framesHigh, active.lufsNormEnabled, (outputFd_ >= 0));
 
-        // 11. 4x Downsampling -> 16-bit PCM
         for (size_t f = 0; f < frameCount; ++f) {
-            size_t baseIdx = f * 8;
-            double outL = (pHigh[baseIdx] + pHigh[baseIdx + 2] + pHigh[baseIdx + 4] + pHigh[baseIdx + 6]) * invFactor;
-            double outR = (pHigh[baseIdx + 1] + pHigh[baseIdx + 3] + pHigh[baseIdx + 5] + pHigh[baseIdx + 7]) * invFactor;
-            outL = std::clamp(outL, -0.98, 0.98);
-            outR = std::clamp(outR, -0.98, 0.98);
+            size_t baseIdx = f * factor_ * 2;
+            double sumL = 0.0, sumR = 0.0;
+            for (int s = 0; s < factor_; ++s) {
+                sumL += pHigh[baseIdx + s * 2];
+                sumR += pHigh[baseIdx + s * 2 + 1];
+            }
+            double outL = std::clamp(sumL * invFactor, -0.98, 0.98);
+            double outR = std::clamp(sumR * invFactor, -0.98, 0.98);
             pcmSamples[f * 2]     = static_cast<int16_t>(std::lrint(outL * 32767.0));
             pcmSamples[f * 2 + 1] = static_cast<int16_t>(std::lrint(outR * 32767.0));
         }
+
 #ifdef HAS_LAME_MP3
         if (lame_ && outputFd_ >= 0) {
             size_t reqSize = static_cast<size_t>(1.25 * frameCount + 7200);
             if (mp3Buffer_.size() < reqSize) mp3Buffer_.resize(reqSize);
             int encodedBytes = lame_encode_buffer_interleaved(
-                    lame_,
-                    pcmSamples,
-                    static_cast<int>(frameCount),
-                    mp3Buffer_.data(),
-                    static_cast<int>(mp3Buffer_.size())
+                    lame_, pcmSamples, static_cast<int>(frameCount),
+                    mp3Buffer_.data(), static_cast<int>(mp3Buffer_.size())
             );
-            if (encodedBytes > 0) {
-                write(outputFd_, mp3Buffer_.data(), encodedBytes);
-            }
+            if (encodedBytes > 0) write(outputFd_, mp3Buffer_.data(), encodedBytes);
         }
 #endif
     }
+
     void PcmSessionProcessor::finishAndFlush() {
 #ifdef HAS_LAME_MP3
         if (lame_ && outputFd_ >= 0) {
             int flushBytes = lame_encode_flush(
-                    lame_,
-                    mp3Buffer_.data(),
-                    static_cast<int>(mp3Buffer_.size())
+                    lame_, mp3Buffer_.data(), static_cast<int>(mp3Buffer_.size())
             );
-            if (flushBytes > 0) {
-                write(outputFd_, mp3Buffer_.data(), flushBytes);
-            }
+            if (flushBytes > 0) write(outputFd_, mp3Buffer_.data(), flushBytes);
         }
 #endif
     }
     StudioBatchEngine::StudioBatchEngine() {
-        LOGI("VibeForge Master Precision Engine ishga tushdi.");
+        LOGI("VibeForge Golden Acoustic Engine ishga tushdi.");
     }
     StudioBatchEngine::~StudioBatchEngine() = default;
 } // namespace vibeforge

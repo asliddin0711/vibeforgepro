@@ -24,6 +24,8 @@ import uz.devprof.vibeforgepro.service.GlobalDolbyForegroundService
 import uz.devprof.vibeforgepro.service.TargetAudioApp
 import uz.devprof.vibeforgepro.service.VibeForgeQuickTileService
 import uz.devprof.vibeforgepro.system.AudioPreset
+import uz.devprof.vibeforgepro.system.BluetoothAudioRouter
+import uz.devprof.vibeforgepro.system.FavoritesStorageManager
 import uz.devprof.vibeforgepro.system.HardwareMonitor
 import uz.devprof.vibeforgepro.system.LiveDspPlayerEngine
 import uz.devprof.vibeforgepro.system.MediaStoreScanner
@@ -36,6 +38,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val safManager = SafStorageManager(appContext)
     private val hwMonitor = HardwareMonitor(appContext)
     private val presetStorage = PresetStorageManager(appContext)
+    private val favStorage = FavoritesStorageManager(appContext)
 
     private val _tracks = MutableStateFlow<List<AudioTrackItem>>(emptyList())
     val tracks = _tracks.asStateFlow()
@@ -59,17 +62,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val isScanning = _isScanning.asStateFlow()
 
     val isConverting = AudioConvertService.isRunning
-
-    // Tashqi ilovalarni belgilash va boshqarish oqimlari
     val isExternalAppsEnabled = GlobalDolbyAtmosEngine.isGlobalDolbyEnabled
     val externalAppsStatus = GlobalDolbyAtmosEngine.statusMessage
+    val outputDevice = BluetoothAudioRouter.currentDevice
 
     private val _installedAudioApps = MutableStateFlow<List<TargetAudioApp>>(emptyList())
     val installedAudioApps = _installedAudioApps.asStateFlow()
 
-    // Pulsar+ Jonli Pleyer oqimlari
     private val _libraryTracks = MutableStateFlow<List<AudioTrackItem>>(emptyList())
     val libraryTracks = _libraryTracks.asStateFlow()
+
+    private val _favoriteUris = MutableStateFlow(favStorage.loadFavoriteUris())
+    val favoriteUris = _favoriteUris.asStateFlow()
 
     private val _currentCoverArt = MutableStateFlow<Bitmap?>(null)
     val currentCoverArt = _currentCoverArt.asStateFlow()
@@ -77,6 +81,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     init {
         NativeAudioBridge.nativeInit()
         NativeAudioBridge.syncLiveConfig(_effectConfig.value)
+        BluetoothAudioRouter.startMonitoring(appContext)
         refreshPresets()
         refreshInstalledAudioApps()
 
@@ -93,14 +98,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _tracks.update { list ->
                         list.map { item ->
                             val state = statusMap[item.id]
-                            if (state != null) {
-                                item.copy(status = state.first, progress = state.second)
-                            } else item
+                            if (state != null) item.copy(status = state.first, progress = state.second) else item
                         }
                     }
                 }
             }
         }
+    }
+
+    fun toggleFavoriteTrack(track: AudioTrackItem) {
+        _favoriteUris.value = favStorage.toggleFavorite(track.uri.toString())
     }
 
     fun refreshInstalledAudioApps() {
@@ -126,11 +133,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         try {
             TileService.requestListeningState(
-                appContext,
-                ComponentName(appContext, VibeForgeQuickTileService::class.java)
+                appContext, ComponentName(appContext, VibeForgeQuickTileService::class.java)
             )
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
     }
 
     fun reloadDeviceLibrary() {
@@ -139,10 +144,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun playLibraryQueue(tracks: List<AudioTrackItem>, index: Int) {
+    fun playLibraryQueue(tracks: List<AudioTrackItem>, index: Int, forceShuffle: Boolean? = null) {
         _previewTrackId.value = null
         NativeAudioBridge.syncLiveConfig(_effectConfig.value)
-        LiveDspPlayerEngine.playQueue(appContext, tracks, index)
+        LiveDspPlayerEngine.playQueue(appContext, tracks, index, forceShuffle)
     }
 
     private fun refreshPresets() {
@@ -168,12 +173,23 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         refreshPresets()
     }
 
+    fun updateEqBand(bandIndex: Int, gainDb: Float) {
+        updateEffects { cfg ->
+            val updatedBands = cfg.eqBandsDb.toMutableList()
+            if (bandIndex in updatedBands.indices) updatedBands[bandIndex] = gainDb
+            cfg.copy(graphicEqEnabled = true, eqBandsDb = updatedBands)
+        }
+    }
+
+    fun resetEqBands() {
+        updateEffects { cfg -> cfg.copy(eqBandsDb = List(10) { 0f }) }
+    }
+
     fun addMultipleFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             _isScanning.value = true
-            val newItems = safManager.scanSingleUris(uris)
-            _tracks.update { existing -> existing + newItems }
+            _tracks.update { it + safManager.scanSingleUris(uris) }
             _isScanning.value = false
         }
     }
@@ -181,11 +197,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun addDirectoryTree(treeUri: Uri) {
         viewModelScope.launch {
             _isScanning.value = true
-            if (_fallbackTreeUri.value == null) {
-                _fallbackTreeUri.value = treeUri
-            }
-            val newItems = safManager.scanDirectoryTree(treeUri)
-            _tracks.update { existing -> existing + newItems }
+            if (_fallbackTreeUri.value == null) _fallbackTreeUri.value = treeUri
+            _tracks.update { it + safManager.scanDirectoryTree(treeUri) }
             _isScanning.value = false
         }
     }
@@ -212,7 +225,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         GlobalDolbyAtmosEngine.updateFromConfig(updated)
     }
 
-    // Konverterdagi Play tugmasi endi to'g'ridan-to'g'ri C++ 64-Bit LiveDspPlayerEngine da ishlaydi!
     fun togglePreview(track: AudioTrackItem) {
         if (_previewTrackId.value == track.id) {
             stopPreview()
@@ -221,7 +233,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val currentQueue = _tracks.value
         val idx = currentQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         NativeAudioBridge.syncLiveConfig(_effectConfig.value)
-        LiveDspPlayerEngine.playQueue(appContext, currentQueue, idx)
+        LiveDspPlayerEngine.playQueue(appContext, currentQueue, idx, forceShuffle = false)
         _previewTrackId.value = track.id
     }
 
@@ -233,7 +245,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun startBatchConversion() {
         val currentList = _tracks.value
         if (currentList.isEmpty() || isConverting.value) return
-
         stopPreview()
         AudioConvertService.pendingQueue = currentList
         AudioConvertService.activeConfig = _effectConfig.value
@@ -250,5 +261,4 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         stopPreview()
         super.onCleared()
-    }
-}
+    }}

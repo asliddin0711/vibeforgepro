@@ -46,10 +46,9 @@ object GlobalDolbyAtmosEngine {
     private var lastConfig: EffectConfig = EffectConfig()
 
     private val bandFrequencies = floatArrayOf(
-        32f, 64f, 125f, 250f, 500f, 1000f, 2200f, 4500f, 8500f, 14500f
+        32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f
     )
 
-    // Telefondagi BARCHA foydalanuvchi ko'radigan ilovalarni (YouTube, Telegram, Chrome, Pleyerlar) o'qish
     fun loadInstalledAudioApps(context: Context): List<TargetAudioApp> {
         val prefs = context.getSharedPreferences("vibeforge_studio_prefs", Context.MODE_PRIVATE)
         val savedSet = prefs.getStringSet("selected_target_apps", null)
@@ -88,14 +87,7 @@ object GlobalDolbyAtmosEngine {
 
             if (isMediaRelated) defaultSelected.add(pkg)
             val checked = savedSet?.contains(pkg) ?: isMediaRelated
-
-            result.add(
-                TargetAudioApp(
-                    packageName = pkg,
-                    appName = label,
-                    isSelected = checked
-                )
-            )
+            result.add(TargetAudioApp(pkg, label, checked))
         }
 
         val finalSet = savedSet ?: defaultSelected
@@ -113,13 +105,10 @@ object GlobalDolbyAtmosEngine {
         }
         _selectedPackages.value = updated
         context.getSharedPreferences("vibeforge_studio_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet("selected_target_apps", updated)
-            .apply()
+            .edit().putStringSet("selected_target_apps", updated).apply()
 
         if (!selected) {
-            val toRemove = activeSessions.filterValues { it.packageName == packageName }.keys
-            toRemove.forEach { detachFromSession(it) }
+            activeSessions.filterValues { it.packageName == packageName }.keys.forEach { detachFromSession(it) }
         }
         updateStatusText(lastConfig.bypassOriginal)
     }
@@ -129,26 +118,17 @@ object GlobalDolbyAtmosEngine {
         val activeCfg = cfg ?: PresetStorageManager(appCtx).loadLastConfig()
         lastConfig = activeCfg
 
-        if (_selectedPackages.value.isEmpty()) {
-            loadInstalledAudioApps(appCtx)
-        }
+        if (_selectedPackages.value.isEmpty()) loadInstalledAudioApps(appCtx)
 
-        // 1. YouTube / Chrome kabi Global Mix (Session 0) ilovalariga ulanish
         attachToSession(0, "global_mix")
-
-        // 2. Telegram / Spotify / Pleyerlar uchun alohida sessiya tutuvchi
         registerSessionInterceptor(appCtx)
-
         applyConfigToAllSessions(activeCfg)
 
         _isGlobalDolbyEnabled.value = true
         updateStatusText(activeCfg.bypassOriginal)
 
         appCtx.getSharedPreferences("vibeforge_studio_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("global_dolby_active", true)
-            .apply()
-
+            .edit().putBoolean("global_dolby_active", true).apply()
         return true
     }
 
@@ -156,14 +136,10 @@ object GlobalDolbyAtmosEngine {
         val appCtx = context.applicationContext
         unregisterSessionInterceptor(appCtx)
         releaseAllSessions()
-
         _isGlobalDolbyEnabled.value = false
         _statusMessage.value = "O'chiq • Ilovalarni belgilab yoqing"
-
         appCtx.getSharedPreferences("vibeforge_studio_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("global_dolby_active", false)
-            .apply()
+            .edit().putBoolean("global_dolby_active", false).apply()
     }
 
     fun updateFromConfig(cfg: EffectConfig) {
@@ -176,7 +152,6 @@ object GlobalDolbyAtmosEngine {
 
     private fun registerSessionInterceptor(appCtx: Context) {
         if (sessionReceiver != null) return
-
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent == null || !_isGlobalDolbyEnabled.value) return
@@ -200,12 +175,10 @@ object GlobalDolbyAtmosEngine {
                 }
             }
         }
-
         val filter = IntentFilter().apply {
             addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         } else {
@@ -216,15 +189,12 @@ object GlobalDolbyAtmosEngine {
     }
 
     private fun unregisterSessionInterceptor(appCtx: Context) {
-        sessionReceiver?.let {
-            try { appCtx.unregisterReceiver(it) } catch (_: Exception) {}
-        }
+        sessionReceiver?.let { try { appCtx.unregisterReceiver(it) } catch (_: Exception) {} }
         sessionReceiver = null
     }
 
     private fun attachToSession(sessionId: Int, packageName: String) {
         if (activeSessions.containsKey(sessionId)) return
-
         var dp: DynamicsProcessing? = null
         var eq: Equalizer? = null
         var bass: BassBoost? = null
@@ -235,14 +205,9 @@ object GlobalDolbyAtmosEngine {
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     2, true, 10, true, 4, true, 10, true
                 )
-                dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, builder.build()).apply {
-                    enabled = true
-                }
-            } catch (_: Exception) {
-                dp = null
-            }
+                dp = DynamicsProcessing(Int.MAX_VALUE, sessionId, builder.build()).apply { enabled = true }
+            } catch (_: Exception) {}
         }
-
         try { eq = Equalizer(Int.MAX_VALUE, sessionId).apply { enabled = true } } catch (_: Exception) {}
         try { bass = BassBoost(Int.MAX_VALUE, sessionId).apply { enabled = true } } catch (_: Exception) {}
 
@@ -265,24 +230,22 @@ object GlobalDolbyAtmosEngine {
         try { b.eq?.enabled = false; b.eq?.release() } catch (_: Exception) {}
         try { b.bass?.enabled = false; b.bass?.release() } catch (_: Exception) {}
     }
+
     private fun updateStatusText(isBypassed: Boolean) {
         if (isBypassed) {
             _statusMessage.value = "PAUZA • Tepa tugma 'ASL OVOZ' holatida"
             return
         }
         val activeExternal = activeSessions.keys.count { it > 0 }
-        val hasGlobal0 = activeSessions.containsKey(0)
         val selectedCount = _selectedPackages.value.size
         _statusMessage.value = when {
             activeExternal > 0 -> "FAOL • $activeExternal ta ilova sessiyasi ulangan"
-            hasGlobal0 -> "FAOL • $selectedCount ta belgilangan ilova + Tizim"
+            activeSessions.containsKey(0) -> "FAOL • $selectedCount ta belgilangan ilova + Tizim"
             else -> "TAYYOR ($selectedCount ta ilova) • Ilovani oching"
         }
     }
     private fun applyConfigToAllSessions(cfg: EffectConfig) {
-        activeSessions.values.forEach { bundle ->
-            applyConfigToSession(bundle, cfg)
-        }
+        activeSessions.values.forEach { applyConfigToSession(it, cfg) }
     }
     private fun applyConfigToSession(bundle: SessionEffectsBundle?, cfg: EffectConfig) {
         if (bundle == null) return
@@ -292,77 +255,69 @@ object GlobalDolbyAtmosEngine {
         try { bundle.bass?.enabled = enabled } catch (_: Exception) {}
         if (!enabled) return
         val subGain = if (cfg.bassEnabled || cfg.superBassXEnabled) {
-            (cfg.bassAmount * 5.0f) + (if (cfg.superBassXEnabled) cfg.superBassXAmount * 3.0f else 0f)
+            (cfg.bassAmount * 4.5f) + (if (cfg.superBassXEnabled) cfg.superBassXAmount * 2.8f else 0f)
         } else 0f
-        val punchGain = if (cfg.bassEnabled) cfg.punchBassAmount * 4.0f else 0f
-        val mudCut = if (cfg.carizerEnabled || cfg.autoMasteringEnabled) -2.2f else -0.5f
-        val midBoost = if (cfg.vocalInstEnabled) cfg.midPresenceAmount * 3.4f else 0.5f
-        val vocalBoost = if (cfg.vocalInstEnabled) cfg.vocalFocusAmount * 4.2f else 0.8f
-        val instBoost = if (cfg.vocalInstEnabled) cfg.instClarityAmount * 3.8f else 0.8f
-        val airBoost = if (cfg.aiRestoreEnabled) cfg.aiRestoreAmount * 4.0f else 0.8f
-        val bandGainsDb = floatArrayOf(
-            subGain,
-            subGain * 0.85f,
-            punchGain,
-            mudCut,
-            0.3f,
-            midBoost,
-            vocalBoost,
-            instBoost,
-            airBoost * 0.85f,
-            airBoost
+        val punchGain = if (cfg.bassEnabled) cfg.punchBassAmount * 3.8f else 0f
+        val mudCut = if (cfg.carizerEnabled || cfg.autoMasteringEnabled) -2.0f else -0.4f
+        val midBoost = if (cfg.vocalInstEnabled) cfg.midPresenceAmount * 3.2f else 0.5f
+        val vocalBoost = if (cfg.vocalInstEnabled) cfg.vocalFocusAmount * 4.0f else 0.8f
+        val instBoost = if (cfg.vocalInstEnabled) cfg.instClarityAmount * 3.6f else 0.8f
+        val baseGains = floatArrayOf(
+            subGain, subGain * 0.85f, punchGain, mudCut, 0.3f,
+            midBoost, vocalBoost, instBoost, instBoost * 0.85f, instBoost * 0.80f
         )
+        val finalGains = FloatArray(10) { idx ->
+            val manualEq = if (cfg.graphicEqEnabled) cfg.eqBandsDb.getOrElse(idx) { 0f } else 0f
+            (baseGains[idx] + manualEq).coerceIn(-9f, 9f)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 bundle.dp?.let { dp ->
                     for (bandIdx in bandFrequencies.indices) {
-                        val eqBand = DynamicsProcessing.EqBand(
-                            true,
-                            bandFrequencies[bandIdx],
-                            bandGainsDb[bandIdx].coerceIn(-8f, 9f)
+                        dp.setPreEqBandAllChannelsTo(
+                            bandIdx, DynamicsProcessing.EqBand(true, bandFrequencies[bandIdx], finalGains[bandIdx])
                         )
-                        dp.setPreEqBandAllChannelsTo(bandIdx, eqBand)
                     }
-                    val limiter = DynamicsProcessing.Limiter(
-                        true, true, 0, 1.5f, 80.0f, 6.0f, -2.0f, 0.0f
+                    dp.setLimiterAllChannelsTo(
+                        DynamicsProcessing.Limiter(true, true, 0, 1.5f, 80.0f, 6.0f, -2.0f, 0.0f)
                     )
-                    dp.setLimiterAllChannelsTo(limiter)
                 }
-            } catch (_: Exception) {
-            }
+            } catch (_: Exception) {}
         }
         try {
             bundle.eq?.let { eq ->
+                val range = eq.bandLevelRange
+                val minLvl = range[0].toInt()
+                val maxLvl = range[1].toInt()
                 val numBands = eq.numberOfBands.toInt()
-                val minLvl = eq.bandLevelRange[0].toInt()
-                val maxLvl = eq.bandLevelRange[1].toInt()
                 for (b in 0 until numBands) {
-                    val centerHz = eq.getCenterFreq(b.toShort()) / 1000f
+                    val hz = eq.getCenterFreq(b.toShort()) / 1000f
                     val gainDb = when {
-                        centerHz < 90f -> subGain
-                        centerHz < 180f -> punchGain
-                        centerHz < 450f -> mudCut
-                        centerHz < 1500f -> midBoost
-                        centerHz < 4500f -> vocalBoost
-                        else -> airBoost
+                        hz < 50f -> finalGains[0]
+                        hz < 100f -> finalGains[1]
+                        hz < 200f -> finalGains[2]
+                        hz < 400f -> finalGains[3]
+                        hz < 800f -> finalGains[4]
+                        hz < 1600f -> finalGains[5]
+                        hz < 3200f -> finalGains[6]
+                        hz < 6400f -> finalGains[7]
+                        hz < 12000f -> finalGains[8]
+                        else -> finalGains[9]
                     }
-                    val milliBel = (gainDb * 100f).toInt().coerceIn(minLvl, maxLvl)
-                    eq.setBandLevel(b.toShort(), milliBel.toShort())
+                    eq.setBandLevel(b.toShort(), (gainDb * 100f).toInt().coerceIn(minLvl, maxLvl).toShort())
                 }
             }
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
         try {
             bundle.bass?.let { bass ->
                 if (bass.strengthSupported) {
-                    val bassStrength = if (cfg.bassEnabled || cfg.superBassXEnabled) {
-                        ((cfg.bassAmount * 520f) + (if (cfg.superBassXEnabled) cfg.superBassXAmount * 300f else 0f))
-                            .toInt().coerceIn(0, 820)
+                    val str = if (cfg.bassEnabled || cfg.superBassXEnabled) {
+                        ((cfg.bassAmount * 500f) + (if (cfg.superBassXEnabled) cfg.superBassXAmount * 280f else 0f))
+                            .toInt().coerceIn(0, 780)
                     } else 0
-                    bass.setStrength(bassStrength.toShort())
+                    bass.setStrength(str.toShort())
                 }
             }
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) {}
     }
 }

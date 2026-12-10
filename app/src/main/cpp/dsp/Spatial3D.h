@@ -19,27 +19,20 @@ namespace vibeforge {
                 combR_[c].assign(len + 23, 0.0);
             }
 
-            // Studiya Ping-Pong Exo buferi (285 ms chap, 420 ms o'ng)
             echoDelayL_ = static_cast<size_t>(0.285 * sr_);
             echoDelayR_ = static_cast<size_t>(0.420 * sr_);
             echoBufL_.assign(echoDelayL_ + 8, 0.0);
             echoBufR_.assign(echoDelayR_ + 8, 0.0);
 
-            double wDamp = 2.0 * M_PI * 3200.0 / sr_;
+            double wDamp = 2.0 * M_PI * 3400.0 / sr_;
             echoDampAlpha_ = wDamp / (1.0 + wDamp);
 
-            // 8D Binaural ITD (Quloqlararo 0.72 ms aniq vaqt kechikishi buferi)
             itdMaxSamples_ = static_cast<size_t>(0.0012 * sr_) + 8;
             itdBufL_.assign(itdMaxSamples_, 0.0);
             itdBufR_.assign(itdMaxSamples_, 0.0);
 
-            // 8D Bass Anchor (105 Hz dan pastki sub-bass markazda qoladi, ustki ovozlar atrofingizda aylanadi)
             double wBassAnchor = 2.0 * M_PI * 105.0 / sr_;
             bassAnchorAlpha_ = wBassAnchor / (1.0 + wBassAnchor);
-
-            // 8D Head-Shadow filtri (orqa fazada aniq 3D chuqurlik hissi)
-            double wShadow = 2.0 * M_PI * 4200.0 / sr_;
-            shadowAlpha_ = wShadow / (1.0 + wShadow);
         }
 
         void process(double* interleaved, size_t frames,
@@ -53,9 +46,8 @@ namespace vibeforge {
             double inc1 = (2.0 * M_PI * baseFreq) / sr_;
             double inc2 = (2.0 * M_PI * (baseFreq * 0.31)) / sr_;
 
-            // Chuqurlik (depth8d) qancha baland bo'lsa, ITD va aylanish radiusi shuncha aniq seziladi!
             const double activeDepth = std::clamp(depth8d, 0.25, 1.0);
-            const double maxItdSamples = (0.00045 + activeDepth * 0.00030) * sr_; // 0.45 .. 0.75 ms
+            const double maxItdSamples = (0.00045 + activeDepth * 0.00030) * sr_;
 
             for (size_t i = 0; i < frames; ++i) {
                 double L = interleaved[i * 2];
@@ -70,7 +62,7 @@ namespace vibeforge {
 
                     double R_haas = R * (1.0 - 0.32 * stageAmt) + delayedR * (0.32 * stageAmt);
                     double mid = 0.5 * (L + R_haas);
-                    double side = 0.5 * (L - R_haas) * (1.0 + stageAmt * 0.55);
+                    double side = 0.5 * (L - R_haas) * (1.0 + stageAmt * 0.58);
                     L = mid + side;
                     R = mid - side;
                 }
@@ -97,7 +89,7 @@ namespace vibeforge {
                     R += echoLpR_ * wetMix;
                 }
 
-                // 3. Konsert Zali (Concert Hall Reverb)
+                // 3. Konsert Zali
                 if (concertOn && concertAmt > 0.001) {
                     double inMono = 0.5 * (L + R);
                     double revL = 0.0, revR = 0.0;
@@ -119,7 +111,7 @@ namespace vibeforge {
                     R = R * (1.0 - wet * 0.4) + revR * wet;
                 }
 
-                // 4. Alohida Yuqori Aniqlikdagi Binaural 360° 8D Audio
+                // 4. Yuqori Aniqlikdagi 360° 8D Audio (Tiniq, bo'g'ilmaydigan aylanish)
                 if (audio8dOn) {
                     bassAnchorL_ += bassAnchorAlpha_ * (L - bassAnchorL_);
                     bassAnchorR_ += bassAnchorAlpha_ * (R - bassAnchorR_);
@@ -131,7 +123,6 @@ namespace vibeforge {
 
                     double rawWave = std::sin(lfoPhase1_) + 0.12 * std::sin(lfoPhase2_);
                     double pan = std::clamp(rawWave / 1.12, -1.0, 1.0);
-                    double frontBack = std::cos(lfoPhase1_);
 
                     lfoPhase1_ += inc1;
                     lfoPhase2_ += inc2;
@@ -148,29 +139,21 @@ namespace vibeforge {
                     double delAirR = readFractionalDelay(itdBufR_, itdWriteIdx_, delaySamplesR);
                     itdWriteIdx_ = (itdWriteIdx_ + 1) % itdMaxSamples_;
 
-                    // Bosh soyasi (Head-Shadow) — orqadan o'tayotganini juda aniq his qilish uchun
-                    shadowLpL_ += shadowAlpha_ * (delAirL - shadowLpL_);
-                    shadowLpR_ += shadowAlpha_ * (delAirR - shadowLpR_);
-                    double rearBlend = (1.0 - frontBack) * (0.28 * activeDepth);
-                    double shapedL = delAirL * (1.0 - rearBlend) + shadowLpL_ * rearBlend;
-                    double shapedR = delAirR * (1.0 - rearBlend) + shadowLpR_ * rearBlend;
-
-                    // To'liq radiusli Constant-Power 360° aylanish (o'rtada pasayish va uzilish yo'q!)
-                    double swing = 0.30 + (0.18 * activeDepth); // activeDepth=1.0 da [0.02 .. 0.98] to'liq aylanish!
+                    double swing = 0.30 + (0.18 * activeDepth);
                     double normPos = 0.5 + swing * pan;
                     double angle = normPos * (M_PI * 0.5);
                     double gainL = std::cos(angle);
                     double gainR = std::sin(angle);
 
-                    double airMono = 0.5 * (shapedL + shapedR);
-                    double orbitedL = (shapedL * 0.25 + airMono * 0.75) * gainL * 1.4142;
-                    double orbitedR = (shapedR * 0.25 + airMono * 0.75) * gainR * 1.4142;
+                    double airMono = 0.5 * (delAirL + delAirR);
+                    double orbitedL = (delAirL * 0.25 + airMono * 0.75) * gainL * 1.4142;
+                    double orbitedR = (delAirR * 0.25 + airMono * 0.75) * gainR * 1.4142;
 
                     L = subL + orbitedL;
                     R = subR + orbitedR;
                 }
 
-                interleaved[i * 2] = L;
+                interleaved[i * 2]     = L;
                 interleaved[i * 2 + 1] = R;
             }
         }
@@ -201,7 +184,6 @@ namespace vibeforge {
         size_t itdMaxSamples_ = 0, itdWriteIdx_ = 0;
         std::vector<double> itdBufL_, itdBufR_;
         double bassAnchorAlpha_ = 0.02, bassAnchorL_ = 0.0, bassAnchorR_ = 0.0;
-        double shadowAlpha_ = 0.3, shadowLpL_ = 0.0, shadowLpR_ = 0.0;
 
         double lfoPhase1_ = 0.0, lfoPhase2_ = 0.0;
     };

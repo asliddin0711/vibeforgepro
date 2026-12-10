@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <atomic>
 #include <cstdint>
 
@@ -9,6 +10,7 @@ namespace vibeforge {
         std::atomic<bool> vocalInstEnabled{true};
         std::atomic<bool> liveRealismEnabled{true};
         std::atomic<bool> multibandCompEnabled{true};
+        std::atomic<bool> graphicEqEnabled{true};
 
         std::atomic<bool> aiRestoreEnabled{true};
         std::atomic<bool> stage3dEnabled{true};
@@ -21,7 +23,6 @@ namespace vibeforge {
         std::atomic<bool> audio8dEnabled{false};
         std::atomic<bool> lufsNormEnabled{true};
 
-        // Nozik Vokal, Mid, Stereo va Bass slayderlari
         std::atomic<float> vocalFocusAmount{0.72f};
         std::atomic<float> deEsserAmount{0.60f};
         std::atomic<float> midPresenceAmount{0.58f};
@@ -43,6 +44,7 @@ namespace vibeforge {
         std::atomic<float> audio8dSpeed{0.32f};
         std::atomic<float> audio8dDepth{0.85f};
 
+        std::array<std::atomic<float>, 10> eqBandsDb{};
         std::atomic<bool> bypassOriginal{false};
     };
 
@@ -51,6 +53,7 @@ namespace vibeforge {
         bool vocalInstEnabled = true;
         bool liveRealismEnabled = true;
         bool multibandCompEnabled = true;
+        bool graphicEqEnabled = true;
 
         bool aiRestoreEnabled = true;
         bool stage3dEnabled = true;
@@ -84,7 +87,7 @@ namespace vibeforge {
         double audio8dSpeed = 0.32;
         double audio8dDepth = 0.85;
 
-        int oversampleFactor = 4;
+        std::array<double, 10> eqBandsDb{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         int targetBitrate = 320;
     };
 

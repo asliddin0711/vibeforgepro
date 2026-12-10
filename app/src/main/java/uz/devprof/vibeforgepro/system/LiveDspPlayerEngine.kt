@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -19,6 +20,12 @@ import uz.devprof.vibeforgepro.bridge.NativeAudioBridge
 import uz.devprof.vibeforgepro.model.AudioTrackItem
 import java.nio.ByteOrder
 import kotlin.math.abs
+
+enum class RepeatMode {
+    OFF,
+    ALL,
+    ONE
+}
 
 object LiveDspPlayerEngine {
 
@@ -37,6 +44,12 @@ object LiveDspPlayerEngine {
     private val _durationMs = MutableStateFlow(0L)
     val durationMs = _durationMs.asStateFlow()
 
+    private val _isShuffleEnabled = MutableStateFlow(false)
+    val isShuffleEnabled = _isShuffleEnabled.asStateFlow()
+
+    private val _repeatMode = MutableStateFlow(RepeatMode.ALL)
+    val repeatMode = _repeatMode.asStateFlow()
+
     private val _spectrumBars = MutableStateFlow(List(16) { 0.12f })
     val spectrumBars = _spectrumBars.asStateFlow()
 
@@ -46,16 +59,51 @@ object LiveDspPlayerEngine {
     @Volatile
     private var seekTargetUs = -1L
 
-    private var playlist: List<AudioTrackItem> = emptyList()
+    private var originalQueue: List<AudioTrackItem> = emptyList()
+    private var activeQueue: List<AudioTrackItem> = emptyList()
     private var currentIndex = -1
     private var appContext: Context? = null
 
-    fun playQueue(context: Context, tracks: List<AudioTrackItem>, startIndex: Int) {
-        if (tracks.isEmpty() || startIndex !in tracks.indices) return
+    fun playQueue(context: Context, tracks: List<AudioTrackItem>, startIndex: Int, forceShuffle: Boolean? = null) {
+        if (tracks.isEmpty()) return
         appContext = context.applicationContext
-        playlist = tracks
-        currentIndex = startIndex
-        startTrackInternal(tracks[startIndex])
+        originalQueue = tracks
+
+        val shuffle = forceShuffle ?: _isShuffleEnabled.value
+        _isShuffleEnabled.value = shuffle
+
+        if (shuffle) {
+            val picked = tracks.getOrNull(startIndex)
+            val rest = tracks.filterIndexed { idx, _ -> idx != startIndex }.shuffled()
+            activeQueue = if (picked != null) listOf(picked) + rest else tracks.shuffled()
+            currentIndex = 0
+        } else {
+            activeQueue = tracks
+            currentIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        }
+        startTrackInternal(activeQueue[currentIndex])
+    }
+
+    fun toggleShuffle() {
+        val nextShuffle = !_isShuffleEnabled.value
+        _isShuffleEnabled.value = nextShuffle
+        val current = _currentTrack.value ?: return
+        if (nextShuffle) {
+            val rest = originalQueue.filter { it.id != current.id }.shuffled()
+            activeQueue = listOf(current) + rest
+            currentIndex = 0
+        } else {
+            activeQueue = originalQueue
+            currentIndex = originalQueue.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        }
+    }
+
+    fun cycleRepeatMode() {
+        _repeatMode.value = when (_repeatMode.value) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
     }
 
     fun togglePlayPause() {
@@ -65,20 +113,43 @@ object LiveDspPlayerEngine {
     }
 
     fun seekTo(positionMs: Long) {
-        seekTargetUs = positionMs * 1000L
-        _positionMs.value = positionMs
+        val clamped = positionMs.coerceIn(0L, _durationMs.value.coerceAtLeast(1L))
+        seekTargetUs = clamped * 1000L
+        _positionMs.value = clamped
     }
 
-    fun playNext() {
-        if (playlist.isEmpty()) return
-        currentIndex = (currentIndex + 1) % playlist.size
-        startTrackInternal(playlist[currentIndex])
+    fun skipBy(deltaMs: Long) {
+        if (_currentTrack.value == null) return
+        seekTo(_positionMs.value + deltaMs)
+    }
+
+    fun playNext(fromAutoComplete: Boolean = false) {
+        if (activeQueue.isEmpty()) return
+        if (fromAutoComplete && _repeatMode.value == RepeatMode.ONE) {
+            startTrackInternal(activeQueue[currentIndex])
+            return
+        }
+        if (currentIndex + 1 >= activeQueue.size) {
+            if (fromAutoComplete && _repeatMode.value == RepeatMode.OFF) {
+                paused = true
+                _isPlaying.value = false
+                return
+            }
+            currentIndex = 0
+        } else {
+            currentIndex++
+        }
+        startTrackInternal(activeQueue[currentIndex])
     }
 
     fun playPrevious() {
-        if (playlist.isEmpty()) return
-        currentIndex = if (currentIndex - 1 < 0) playlist.size - 1 else currentIndex - 1
-        startTrackInternal(playlist[currentIndex])
+        if (activeQueue.isEmpty()) return
+        if (_positionMs.value > 4000L) {
+            seekTo(0L)
+            return
+        }
+        currentIndex = if (currentIndex - 1 < 0) activeQueue.lastIndex else currentIndex - 1
+        startTrackInternal(activeQueue[currentIndex])
     }
 
     fun stop() {
@@ -112,8 +183,7 @@ object LiveDspPlayerEngine {
                 var format: MediaFormat? = null
                 for (i in 0 until extractor.trackCount) {
                     val fmt = extractor.getTrackFormat(i)
-                    val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
-                    if (mime.startsWith("audio/")) {
+                    if (fmt.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")) {
                         audioIdx = i
                         format = fmt
                         break
@@ -129,14 +199,13 @@ object LiveDspPlayerEngine {
                     _durationMs.value = format.getLong(MediaFormat.KEY_DURATION) / 1000L
                 }
 
-                decoder = MediaCodec.createDecoderByType(mime)
-                decoder.configure(format, null, null, 0)
-                decoder.start()
+                decoder = MediaCodec.createDecoderByType(mime).apply {
+                    configure(format, null, null, 0)
+                    start()
+                }
 
                 val minBuf = AudioTrack.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_STEREO,
-                    AudioFormat.ENCODING_PCM_16BIT
+                    sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(16384)
 
                 audioTrack = AudioTrack.Builder()
@@ -155,21 +224,18 @@ object LiveDspPlayerEngine {
                     )
                     .setBufferSizeInBytes(minBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
+                    .build().apply { play() }
 
-                audioTrack.play()
                 sessionPtr = NativeAudioBridge.nativeCreateLivePlayerSession(sampleRate)
-
                 val info = MediaCodec.BufferInfo()
                 var sawInEOS = false
                 var sawOutEOS = false
 
                 while (isActive && !sawOutEOS) {
                     if (paused) {
-                        kotlinx.coroutines.delay(40L)
+                        delay(40L)
                         continue
                     }
-
                     val targetUs = seekTargetUs
                     if (targetUs >= 0L) {
                         extractor.seekTo(targetUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
@@ -177,7 +243,6 @@ object LiveDspPlayerEngine {
                         sawInEOS = false
                         seekTargetUs = -1L
                     }
-
                     if (!sawInEOS) {
                         val inIdx = decoder.dequeueInputBuffer(5_000)
                         if (inIdx >= 0) {
@@ -192,38 +257,25 @@ object LiveDspPlayerEngine {
                             }
                         }
                     }
-
                     val outIdx = decoder.dequeueOutputBuffer(info, 5_000)
                     if (outIdx >= 0) {
                         val outBuf = decoder.getOutputBuffer(outIdx)
                         if (outBuf != null && info.size > 0) {
                             outBuf.position(info.offset)
                             outBuf.limit(info.offset + info.size)
-
-                            val shortCount = info.size / 2
-                            val rawShorts = ShortArray(shortCount)
+                            val rawShorts = ShortArray(info.size / 2)
                             outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(rawShorts)
-
                             val stereoShorts = HardwareAudioPipeline.downmixToStereo(rawShorts, channels)
-                            val frameCount = stereoShorts.size / 2
-
-                            NativeAudioBridge.nativeProcessPcm(sessionPtr, stereoShorts, frameCount)
+                            NativeAudioBridge.nativeProcessPcm(sessionPtr, stereoShorts, stereoShorts.size / 2)
                             updateVisualizer(stereoShorts)
-
                             audioTrack.write(stereoShorts, 0, stereoShorts.size)
                             _positionMs.value = info.presentationTimeUs / 1000L
                         }
-
                         decoder.releaseOutputBuffer(outIdx, false)
-                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                            sawOutEOS = true
-                        }
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) sawOutEOS = true
                     }
                 }
-
-                if (isActive && sawOutEOS) {
-                    playNext()
-                }
+                if (isActive && sawOutEOS) playNext(fromAutoComplete = true)
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
@@ -234,14 +286,12 @@ object LiveDspPlayerEngine {
             }
         }
     }
-
     private fun updateVisualizer(pcm: ShortArray) {
         if (pcm.size < 32) return
         val step = (pcm.size / 16).coerceAtLeast(1)
-        val bars = List(16) { idx ->
+        _spectrumBars.value = List(16) { idx ->
             val sample = abs(pcm[(idx * step).coerceAtMost(pcm.lastIndex)].toInt()) / 32768f
             (sample * 2.4f).coerceIn(0.08f, 1.0f)
         }
-        _spectrumBars.value = bars
     }
 }
